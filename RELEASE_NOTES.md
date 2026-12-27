@@ -1,7 +1,13 @@
-## MediaVault Collector 2.2.0
+## MediaVault Collector 2.2.1
 
 **Install or update:** Settings › About › Updates › Download & install (it installs inside the app and reopens),
-or download `MediaVault_v2.2.0_setup.exe` below.
+or download `MediaVault_v2.2.1_setup.exe` below.
+
+### 2.2.1
+- **Dropdowns open away from the nearest edge:** upwards in the lower half of the window, downwards in the upper half.
+  This goes for every dropdown in the library, View More, Settings, the Search page and the player.
+- **Fixed: tag suggestions ran off the bottom of the window** when adding a tag to several selected titles. They open
+  upwards there now, with the best match next to the box.
 
 ### 2.2.0
 - **Backups and moving are one thing now:** Settings › Library › *Backup & Move*. Back up, take your library to a new

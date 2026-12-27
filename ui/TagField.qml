@@ -1,5 +1,6 @@
 // A tag box that suggests the library's tags as you type: yours, then genres, studios and automatic ones, most used
-// first; ones starting with what you typed lead. Up / Down pick a suggestion, Enter or Tab takes it, Esc closes the list. `exclude`: tags the title
+// first; ones starting with what you typed lead. Up / Down pick a suggestion, Enter or Tab takes it, Esc closes the list. In the lower half of
+// the window the list opens upwards, best match next to the box. `exclude`: tags the title
 // already has. Emits `chosen(name)`; Enter with no suggestion picked adds exactly what was typed.
 import QtQuick
 import QtQuick.Controls
@@ -24,18 +25,19 @@ Field {
         return starts.concat(has).slice(0, 8)
     }
     onMatchesChanged: pick = -1
+    function step(by) { if (matches.length) pick = pick < 0 ? (by > 0 ? 0 : matches.length - 1) : (pick + by + matches.length) % matches.length }
     onActiveFocusChanged: if (activeFocus) known = Backend.tagNames()
 
     function take(name) { chosen(name); text = ""; pick = -1 }
     onAccepted: { var t = pick >= 0 ? matches[pick].name : text.trim(); if (t !== "") take(t) }
-    Keys.onDownPressed: if (matches.length) pick = (pick + 1) % matches.length
-    Keys.onUpPressed: if (matches.length) pick = pick <= 0 ? matches.length - 1 : pick - 1
+    Keys.onDownPressed: step(list.up ? -1 : 1)
+    Keys.onUpPressed: step(list.up ? 1 : -1)
     Keys.onTabPressed: (e) => { if (matches.length) { take(matches[Math.max(0, pick)].name); e.accepted = true } else e.accepted = false }
     Keys.onEscapePressed: (e) => { if (matches.length) { text = ""; e.accepted = true } else e.accepted = false }
 
-    Popup {
+    EdgePopup {
         id: list
-        y: root.height + 4
+        gap: 4
         width: root.width
         padding: 4
         visible: root.activeFocus && root.matches.length > 0
@@ -44,10 +46,11 @@ Field {
         contentItem: Column {
             spacing: 1
             Repeater {
-                model: root.matches
+                model: list.up ? root.matches.slice().reverse() : root.matches
                 Rectangle {
+                    readonly property bool picked: root.pick >= 0 && index === (list.up ? root.matches.length - 1 - root.pick : root.pick)
                     width: list.availableWidth; height: 30; radius: 7
-                    color: index === root.pick || rowArea.containsMouse ? Theme.fillHover : "transparent"
+                    color: picked || rowArea.containsMouse ? Theme.fillHover : "transparent"
                     Text {
                         anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
                         // what you typed in bold, inside the suggestion
@@ -60,7 +63,7 @@ Field {
                         color: Theme.text; font.pixelSize: 12
                     }
                     Text { anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
-                        text: (modelData.kind ? modelData.kind.toUpperCase() : "") + (index === root.pick ? "  ↵" : "")
+                        text: (modelData.kind ? modelData.kind.toUpperCase() : "") + (parent.picked ? "  ↵" : "")
                         color: Theme.faint; font.family: Theme.mono; font.pixelSize: 10 }
                     MouseArea { id: rowArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: root.take(modelData.name) }

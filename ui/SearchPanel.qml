@@ -116,9 +116,9 @@ Item {
                 label: "Sort: " + (root.list(root.facets.sorts).filter(function(s) { return s.value === (root.spec.sort || ((root.spec.query || "") ? "relevance" : "title")) })[0] || { label: "Title A–Z" }).label
                 glyph: "⇅"
                 onClicked: sortMenu.open()
-                Popup {
+                EdgePopup {
                     id: sortMenu
-                    y: parent.height + 6; x: parent.width - width
+                    x: parent.width - width
                     width: 210; padding: 6
                     background: Rectangle { radius: 12; color: Theme.graphite; border.color: "#33FFFFFF" }
                     contentItem: Column {

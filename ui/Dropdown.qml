@@ -47,12 +47,11 @@ ComboBox {
                 text: "✓"; color: Theme.green; font.pixelSize: 12; font.weight: Font.Bold }
         }
     }
-    popup: Popup {
-        y: drop.height + 6
+    popup: EdgePopup {
         width: Math.max(drop.width, 180)
         implicitHeight: Math.min(contentItem.implicitHeight + 8, 320)
         padding: 4
-        transformOrigin: Item.Top
+        transformOrigin: up ? Item.Bottom : Item.Top
         enter: Transition { ParallelAnimation {
             NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 160 * Theme.motion }
             NumberAnimation { property: "scale"; from: 0.94; to: 1; duration: 200 * Theme.motion; easing.type: Easing.OutCubic } } }

@@ -1716,14 +1716,14 @@ Item {
     }
 
     // Play on another device (AirPlay / Chromecast): grows out of its button
-    Popup {
+    EdgePopup {
         id: castMenu
         property var devices: []
         parent: castBtn
-        y: -height - 8
+        gap: 8
         width: 280
         padding: 8
-        transformOrigin: Item.Bottom
+        transformOrigin: up ? Item.Bottom : Item.Top
         enter: Transition { ParallelAnimation {
             NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 160 * Theme.motion }
             NumberAnimation { property: "scale"; from: 0.6; to: 1; duration: 240 * Theme.motion; easing.type: Easing.OutBack; easing.overshoot: 1.1 } } }
@@ -1839,15 +1839,15 @@ Item {
     ScreengrabView { id: screengrabs; anchors.fill: parent }
 
     // box sets: the title is a dropdown of the set and its films; picking one turns the carousel to it
-    Popup {
+    EdgePopup {
         id: titleMenu
         function begin(btn) { parent = btn; open() }
         focus: true
         x: parent ? -width + parent.width + 8 : 0
-        y: parent ? parent.height + 8 : 0
+        gap: 8
         width: 320
         padding: 8
-        transformOrigin: Item.TopRight
+        transformOrigin: up ? Item.BottomRight : Item.TopRight
         enter: Transition { ParallelAnimation {
             NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 160 * Theme.motion }
             NumberAnimation { property: "scale"; from: 0.6; to: 1; duration: 240 * Theme.motion; easing.type: Easing.OutBack; easing.overshoot: 1.1 } } }
@@ -1891,7 +1891,7 @@ Item {
 
     // Gallery: import images from a link (a TMDB episode, season or title's images, MyAnimeList, or one image),
     // or add files from this PC
-    Popup {
+    EdgePopup {
         id: galleryMenu
         function begin(btn) { parent = btn; link.text = ""; open(); link.forceActiveFocus() }
         function importNow() {
@@ -1900,11 +1900,11 @@ Item {
             close()
         }
         x: parent ? parent.width - width : 0
-        y: parent ? parent.height + 8 : 0
+        gap: 8
         width: 440
         padding: 12
         focus: true
-        transformOrigin: Item.TopRight
+        transformOrigin: up ? Item.BottomRight : Item.TopRight
         enter: Transition { ParallelAnimation {
             NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 160 * Theme.motion }
             NumberAnimation { property: "scale"; from: 0.6; to: 1; duration: 240 * Theme.motion; easing.type: Easing.OutBack; easing.overshoot: 1.1 } } }
@@ -1970,7 +1970,7 @@ Item {
     }
 
     // add the film to a box set: an existing one, or a new one you name
-    Popup {
+    EdgePopup {
         id: setMenu
         property var sets: []
         focus: true
@@ -1986,10 +1986,10 @@ Item {
             close()
             root.afterSetChange()
         }
-        y: -height - 8
+        gap: 8
         width: 300
         padding: 8
-        transformOrigin: Item.Bottom
+        transformOrigin: up ? Item.Bottom : Item.Top
         enter: Transition { ParallelAnimation {
             NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 160 * Theme.motion }
             NumberAnimation { property: "scale"; from: 0.6; to: 1; duration: 240 * Theme.motion; easing.type: Easing.OutBack; easing.overshoot: 1.1 } } }

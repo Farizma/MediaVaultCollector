@@ -553,8 +553,7 @@ Window {
                         text: "\u2713"; color: Theme.green; font.pixelSize: 13; font.weight: Font.Bold }
                 }
             }
-            popup: Popup {
-                y: drop.height + 6
+            popup: EdgePopup {
                 width: drop.width
                 implicitHeight: Math.min(contentItem.implicitHeight + 8, 260)
                 padding: 4
@@ -563,7 +562,7 @@ Window {
                     NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 160 * Theme.motion }
                     NumberAnimation { property: "scale"; from: 0.94; to: 1; duration: 200 * Theme.motion; easing.type: Easing.OutCubic } } }
                 exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 120 * Theme.motion } }
-                transformOrigin: Item.Top
+                transformOrigin: up ? Item.Bottom : Item.Top
                 contentItem: ListView { clip: true; implicitHeight: contentHeight; model: drop.popup.visible ? drop.delegateModel : null
                     currentIndex: drop.highlightedIndex; ScrollIndicator.vertical: ScrollIndicator {} }
                 background: Rectangle { radius: 12; color: Theme.panel; border.color: Theme.edge }

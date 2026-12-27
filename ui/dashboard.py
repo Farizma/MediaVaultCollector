@@ -24,7 +24,7 @@ from . import dvd_box, file_url, pick_folder, pick_image
 
 log = logging.getLogger(__name__)
 BILLBOARD_SIZE = 8  # titles in the recommended carousel
-SETTINGS = {"tour_pending", "update_channel", "developer_mode", "components_open", "components_hide_ok", "tmdb_key", "omdb_key", "tpdb_key", "deepl_key", "translate_japanese", "folder_card_size", "night_mode", "reduce_motion", "hud_style", "upscale_level", "show_insights", "core", "theme",
+SETTINGS = {"tour_pending", "update_channel", "developer_mode", "components_open", "components_hide_ok", "tmdb_key", "omdb_key", "tpdb_key", "deepl_key", "translate_japanese", "folder_card_size", "night_mode", "reduce_motion", "hud_style", "notice_corner", "upscale_level", "show_insights", "core", "theme",
             "custom_accent", "custom_highlight", "custom_page", "custom_surface", "custom_card", "custom_text",
             "custom_muted", "custom_amber", "custom_red", "auto_credits", "start_fullscreen", "player_window_size", "at_end", "auto_tags", "detail_tags", "file_tags",
             "fanart_key", "animated_theme", "hover_preview", "detail_order", "title_language", "group_collections", "discord", "discord_detail", "discord_app_id",
@@ -1914,6 +1914,15 @@ class Dashboard(QObject):
     def setMark(self, keys, kind: str, on: bool):
         db.set_mark([str(k) for k in keys], kind, on)
         self.library.reload(None if self._tab < 0 else self._tab)
+        self.marksChanged.emit()
+
+    marksChanged = Signal()
+
+    @Slot("QVariantList", str, result=bool)
+    def allMarked(self, keys, kind: str) -> bool:
+        """Every one of these is a favourite (or on the watchlist): the button for them then takes it off."""
+        have = db.marks().get(kind, set())
+        return bool(keys) and all(str(k) in have for k in keys)
 
     @Slot("QVariantList", str, result=str)
     def groupIntoSet(self, keys, name: str) -> str:
@@ -4087,6 +4096,11 @@ class Dashboard(QObject):
         elif key == "hud_style":       # "glass" or "classic": the player controls change at once
             import ui
             ui.THEME["glass"] = value != "classic"
+            if self.app.qml_context:
+                self.app.qml_context.setContextProperty("Theme", ui.THEME)
+        elif key == "notice_corner":   # where notifications show, in the library and the player
+            import ui
+            ui.THEME["noticeCorner"] = ui.notice_corner(value)
             if self.app.qml_context:
                 self.app.qml_context.setContextProperty("Theme", ui.THEME)
         elif key == "gpu_high_performance":

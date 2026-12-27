@@ -10,6 +10,7 @@ Rectangle {
     property string iconKind: ""              // optional line icon from HudIcon (airplay, snapshot, ...), instead of a glyph
     property color glyphColor: primary ? Theme.black : Theme.text
     property bool primary: false
+    property color labelColor: primary ? Theme.black : Theme.text
     property bool small: false                // header / toolbar size
     property bool busy: false                 // a turning circle before the label while what it started is running
     property bool active: false               // toggled on (Insights, an open HUD picker)
@@ -49,7 +50,7 @@ Rectangle {
             visible: root.label !== ""
             anchors.verticalCenter: parent.verticalCenter
             text: root.label
-            color: root.primary ? Theme.black : Theme.text
+            color: root.labelColor
             font.pixelSize: root.small ? 12 : 14
             font.weight: root.primary ? Font.ExtraBold : Font.DemiBold
         }

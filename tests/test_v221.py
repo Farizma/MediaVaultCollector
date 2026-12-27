@@ -105,6 +105,37 @@ class ThumbnailsForAllTests(unittest.TestCase):
         self.assertEqual(self.opened, [])
 
 
+class MarkTests(unittest.TestCase):
+    def test_a_selection_is_marked_only_when_all_of_it_is(self):
+        t = ThumbnailsForAllTests("test_every_title_whatever_its_layout")
+        t.setUp()
+        self.addCleanup(t.doCleanups)
+        d, seen = t.d, []
+        d.marksChanged.connect(lambda: seen.append(1))
+        d.setMark(t.keys[:1], "favourite", True)
+        self.assertTrue(d.allMarked(t.keys[:1], "favourite"))
+        self.assertFalse(d.allMarked(t.keys[:2], "favourite"))
+        self.assertFalse(d.allMarked(t.keys[:1], "watchlist"))
+        self.assertFalse(d.allMarked([], "favourite"))
+        d.setMark(t.keys[:2], "favourite", True)
+        d.setMark(t.keys[:2], "favourite", False)
+        self.assertEqual((db.marks()["favourite"] & set(t.keys), len(seen)), (set(), 3))
+
+
+class CornerTests(unittest.TestCase):
+    def test_the_corner_is_kept_and_starts_top_left(self):
+        import ui
+        t = ThumbnailsForAllTests("test_every_title_whatever_its_layout")
+        t.setUp()
+        self.addCleanup(t.doCleanups)
+        self.addCleanup(ui.THEME.update, {"noticeCorner": "tl"})
+        t.d.app.qml_context = mock.Mock()
+        self.assertEqual([ui.notice_corner(v) for v in (None, "", "middle", "br")], ["tl", "tl", "tl", "br"])
+        t.d.setSetting("notice_corner", "br")
+        self.assertEqual((ui.THEME["noticeCorner"], db.get_setting("notice_corner")), ("br", "br"))
+        t.d.app.qml_context.setContextProperty.assert_called_with("Theme", ui.THEME)
+
+
 class LoadingTests(unittest.TestCase):
     def test_a_bar_only_for_what_takes_a_moment(self):
         from PySide6.QtTest import QTest

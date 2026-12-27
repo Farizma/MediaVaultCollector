@@ -1154,8 +1154,10 @@ Window {
             id: toast
             opacity: 0
             visible: opacity > 0
-            // drops in at the top right, under the top buttons, like the library's
-            anchors { right: parent.right; rightMargin: 20; top: parent.top; topMargin: 72 - 40 * (1 - opacity) }
+            // in the same corner as the library's: under the top buttons, or above the controls
+            readonly property real slide: 40 * (1 - opacity)
+            x: Theme.noticeCorner[1] === "l" ? 20 : parent.width - width - 20
+            y: Theme.noticeCorner[0] === "t" ? 72 - slide : parent.height - height - 150 + slide
             width: Math.min(toastLabel.implicitWidth + 44, parent.width - 48); height: 50; radius: 15
             color: Theme.slate; border.color: Theme.blue; border.width: 1.5
             Behavior on opacity { NumberAnimation { duration: 180 * Theme.motion } }

@@ -1,4 +1,4 @@
-// Notifications: cards that drop in at the top right, newest on top, and leave by themselves (longer texts stay longer; a
+// Notifications: cards that come in from the edge of the corner chosen in Settings > Appearance, newest nearest to it, and leave by themselves (longer texts stay longer; a
 // pointer on one keeps it). say(text) for what happened, ask(text) for something that can be undone.
 import QtQuick
 
@@ -9,6 +9,8 @@ Item {
     height: list.contentHeight
     ListModel { id: notes }
     property int nextId: 0
+    readonly property bool atTop: Theme.noticeCorner[0] === "t"
+    readonly property bool atLeft: Theme.noticeCorner[1] === "l"
 
     function kind(text) {
         if (/^(could not|no |none |not |nobody|that |stop |sign in|install )|could not|stopped|failed|cannot|skipped/i.test(text)) return "warn"
@@ -29,18 +31,20 @@ Item {
         anchors { left: parent.left; right: parent.right; top: parent.top }
         height: contentHeight
         interactive: false
+        verticalLayoutDirection: root.atTop ? ListView.TopToBottom : ListView.BottomToTop
         spacing: 10
         model: notes
         add: Transition {
+            id: coming
             ParallelAnimation {
                 NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 160 * Theme.motion; easing.type: Easing.OutCubic }
-                NumberAnimation { property: "y"; from: -70; duration: 380 * Theme.motion; easing.type: Easing.OutBack; easing.overshoot: 0.9 }
+                NumberAnimation { property: "y"; from: coming.ViewTransition.destination.y + (root.atTop ? -70 : 70); duration: 380 * Theme.motion; easing.type: Easing.OutBack; easing.overshoot: 0.9 }
             }
         }
         remove: Transition {
             ParallelAnimation {
                 NumberAnimation { property: "opacity"; to: 0; duration: 160 * Theme.motion; easing.type: Easing.InCubic }
-                NumberAnimation { property: "x"; to: 60; duration: 180 * Theme.motion; easing.type: Easing.InCubic }
+                NumberAnimation { property: "x"; to: root.atLeft ? -60 : 60; duration: 180 * Theme.motion; easing.type: Easing.InCubic }
             }
         }
         displaced: Transition {

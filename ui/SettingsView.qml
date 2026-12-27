@@ -32,7 +32,7 @@ Item {
     // and its tabs: [label, the page it shows (sectionName)]
     readonly property var sections: [
         ["Library", "#0A84FF", "folders", "Folders, status, backups", [["Folders", "Library"], ["Status", "Library Status"], ["Backup & Move", "Backups"]]],
-        ["Appearance", "#AF52DE", "appearance", "Themes, View More", [["Theme", "Appearance"], ["View More", "View More"]]],
+        ["Appearance", "#AF52DE", "appearance", "Themes, View More, notifications", [["Theme", "Appearance"], ["View More", "View More"], ["Notifications", "Notifications"]]],
         ["Playback", "#FF3B30", "playback", "Video, controls, streaming", [["Video", "Playback"], ["Controls", "Controls"], ["Streaming", "Streaming"]]],
         ["Privacy & Services", "#34C759", "privacy", "Lock, integrations", [["Lock", "Privacy"], ["Integrations", "Integrations & APIs"]]],
         ["About", "#FF9500", "components", "Updates, help, advanced", [["Updates", "About & Updates"], ["Help", "Help"], ["Advanced", "Advanced"]]]]
@@ -393,6 +393,45 @@ Item {
                                     GlassButton { small: true; label: "Reset colours"
                                         onClicked: { root.customColours.forEach(function(c) { Backend.setSetting(c.key, "") }); root.reloadCustom() } }
                                 }
+                            }
+                        }
+                    }
+                }
+
+                // Appearance: the corner notifications show in
+                ColumnLayout {
+                    visible: root.sectionName === "Notifications"
+                    Layout.fillWidth: true
+                    spacing: 14
+                    Heading { title: "Notifications"; sub: "Pick the corner where messages and running jobs show, in the library and in the player."; Layout.rightMargin: 48 }
+                    Rectangle {                       // a small window: click a corner
+                        id: miniWindow
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.topMargin: 6
+                        implicitWidth: 440; implicitHeight: 260
+                        radius: 16; color: Theme.black; border.color: Theme.lineStrong
+                        Rectangle { x: 1; y: 1; width: parent.width - 2; height: 28; radius: 15; color: Theme.fill
+                            Row { x: 14; anchors.verticalCenter: parent.verticalCenter; spacing: 6
+                                Repeater { model: 3; Rectangle { width: 26; height: 8; radius: 4; color: Theme.fillHover } } } }
+                        Repeater {
+                            model: [["tl", "Top left"], ["tr", "Top right"], ["bl", "Bottom left"], ["br", "Bottom right"]]
+                            Rectangle {
+                                readonly property bool on: Theme.noticeCorner === modelData[0]
+                                x: modelData[0][1] === "l" ? 14 : miniWindow.width - width - 14
+                                y: modelData[0][0] === "t" ? 42 : miniWindow.height - height - 14
+                                width: 178; height: 54; radius: 12
+                                color: on ? Theme.slate : cornerArea.containsMouse ? Theme.fillHover : "transparent"
+                                border.color: on ? Theme.green : Theme.lineStrong; border.width: on ? 2 : 1
+                                scale: cornerArea.pressed ? 0.97 : 1
+                                Behavior on scale { NumberAnimation { duration: 120 * Theme.motion; easing.type: Easing.OutCubic } }
+                                Row {
+                                    anchors.centerIn: parent
+                                    spacing: 9
+                                    Text { visible: parent.parent.on; text: "\u2713"; color: Theme.green; font.pixelSize: 14; font.weight: Font.Bold; anchors.verticalCenter: parent.verticalCenter }
+                                    Text { text: modelData[1]; color: parent.parent.on ? Theme.text : Theme.muted; font.pixelSize: 13; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
+                                }
+                                MouseArea { id: cornerArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: { Backend.setSetting("notice_corner", modelData[0]); Backend.toast("Notifications show here now") } }
                             }
                         }
                     }

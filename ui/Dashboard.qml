@@ -190,6 +190,11 @@ Item {
     property int selAnchor: -1
     readonly property int selCount: Object.keys(selection).length
     function selKeys() { return Object.keys(selection) }
+    // the heart and Watchlist in the selection bar add, or take off when everything selected has it already
+    property int marksSeen: 0
+    Connections { target: Backend; function onMarksChanged() { dash.marksSeen++ } }
+    readonly property bool selFav: marksSeen >= 0 && selCount > 0 && Backend.allMarked(Object.keys(selection), "favourite")
+    readonly property bool selWatch: marksSeen >= 0 && selCount > 0 && Backend.allMarked(Object.keys(selection), "watchlist")
     function selToggle(key, idx) {
         var s = Object.assign({}, selection)
         if (s[key]) delete s[key]; else s[key] = true
@@ -1561,19 +1566,23 @@ Item {
     Item { id: posterMask; width: dash.cardW; height: dash.cardH; visible: false; layer.enabled: true
         Rectangle { anchors.fill: parent; radius: 12; color: "black" } }
 
-    // long jobs (scraping, artwork, downloads): progress pills at the top right, just under the 60 px top bar
+    // long jobs (scraping, artwork, downloads): progress pills in the corner chosen in Settings > Appearance
+    // (under the 60 px top bar, or above the selection bar)
     ProgressDock {
         id: jobsDock
         z: 94
         compact: dash.overlayOpen || spotlight.visible || actorPage.visible || folderArt.visible      // never over a window's close button
-        anchors { top: parent.top; topMargin: 72; right: parent.right; rightMargin: 18 }
         width: Math.min(380, parent.width - 36)
+        x: Theme.noticeCorner[1] === "l" ? 18 : parent.width - width - 18
+        y: Theme.noticeCorner[0] === "t" ? 72 : parent.height - height - 20 - (dash.selCount > 0 ? 64 : 0)
     }
-    // notifications drop in at the top right, under the running jobs
+    // notifications: same corner, next to the running jobs on the side away from the edge
     Notices {
         id: notices
         z: 95
-        anchors { top: jobsDock.bottom; topMargin: jobsDock.height > 0 ? 10 : 0; right: parent.right; rightMargin: 18 }
+        readonly property int gap: jobsDock.height > 0 ? 10 : 0
+        x: jobsDock.x
+        y: Theme.noticeCorner[0] === "t" ? jobsDock.y + jobsDock.height + gap : jobsDock.y - height - gap
         width: Math.min(380, parent.width - 36)
         onUndo: Backend.undoLast()
     }
@@ -1597,6 +1606,8 @@ Item {
         property var row: ({})
         property rect from: Qt.rect(0, 0, 0, 0)
         readonly property bool many: keys.length > 1
+        readonly property bool fav: many ? dash.selFav : row.fav === true
+        readonly property bool watch: many ? dash.selWatch : row.watch === true
         function show(k, idx, item, mx, my, info) {
             key = k; row = info
             keys = dash.selection[k] ? dash.selKeys() : [k]
@@ -1627,10 +1638,10 @@ Item {
                     { t: cardMenu.row.done && !cardMenu.many ? "Mark unwatched" : "Mark watched", show: Backend.trackWatched,
                       f: function() { Backend.setWatched(cardMenu.keys, !(cardMenu.row.done && !cardMenu.many)) } },
                     { t: "Mark unwatched", show: cardMenu.many && Backend.trackWatched, f: function() { Backend.setWatched(cardMenu.keys, false) } },
-                    { t: cardMenu.row.fav && !cardMenu.many ? "Remove from Favourites" : "Add to Favourites", show: true,
-                      f: function() { Backend.setMark(cardMenu.keys, "favourite", !(cardMenu.row.fav && !cardMenu.many)) } },
-                    { t: cardMenu.row.watch && !cardMenu.many ? "Remove from Watchlist" : "Add to Watchlist", show: true,
-                      f: function() { Backend.setMark(cardMenu.keys, "watchlist", !(cardMenu.row.watch && !cardMenu.many)) } },
+                    { t: cardMenu.fav ? "Remove from Favourites" : "Add to Favourites", show: true,
+                      f: function() { Backend.setMark(cardMenu.keys, "favourite", !cardMenu.fav) } },
+                    { t: cardMenu.watch ? "Remove from Watchlist" : "Add to Watchlist", show: true,
+                      f: function() { Backend.setMark(cardMenu.keys, "watchlist", !cardMenu.watch) } },
                     { line: true, show: true },
                     { t: "Add a tag\u2026", show: true, f: function() { if (!dash.selection[cardMenu.key]) dash.selToggle(cardMenu.key, -1); selTag.forceActiveFocus() } },
                     { t: dash.selection[cardMenu.key] ? "Deselect" : "Select", show: true, f: function() { dash.selToggle(cardMenu.key, -1) } },
@@ -1724,8 +1735,10 @@ Item {
             Text { anchors.verticalCenter: parent.verticalCenter; text: dash.selCount + " selected"; color: Theme.text; font.pixelSize: 13; font.weight: Font.Bold; rightPadding: 4 }
             Springy { want: selBar.want; inOrder: 1; drop: 18; small: true; label: "Watched"; onClicked: Backend.setWatched(dash.selKeys(), true) }
             Springy { want: selBar.want; inOrder: 2; drop: 18; small: true; label: "Unwatched"; onClicked: Backend.setWatched(dash.selKeys(), false) }
-            Springy { want: selBar.want; inOrder: 3; drop: 18; small: true; label: "\u2665"; tip: "Add to Favourites"; onClicked: Backend.setMark(dash.selKeys(), "favourite", true) }
-            Springy { want: selBar.want; inOrder: 4; drop: 18; small: true; label: "Watchlist"; onClicked: Backend.setMark(dash.selKeys(), "watchlist", true) }
+            Springy { want: selBar.want; inOrder: 3; drop: 18; small: true; label: dash.selFav ? "\u2665" : "\u2661"; active: dash.selFav; labelColor: dash.selFav ? Theme.red : Theme.text
+                tip: dash.selFav ? "Remove from Favourites" : "Add to Favourites"; onClicked: Backend.setMark(dash.selKeys(), "favourite", !dash.selFav) }
+            Springy { want: selBar.want; inOrder: 4; drop: 18; small: true; label: dash.selWatch ? "\u2713 Watchlist" : "Watchlist"; active: dash.selWatch
+                tip: dash.selWatch ? "Remove from Watchlist" : "Add to Watchlist"; onClicked: Backend.setMark(dash.selKeys(), "watchlist", !dash.selWatch) }
             TagField { id: selTag; width: 150; anchors.verticalCenter: parent.verticalCenter; placeholderText: "Add a tag"
                 onChosen: (name) => Backend.bulkTag(dash.selKeys(), name, true) }
             Field { id: selSet; width: 140; anchors.verticalCenter: parent.verticalCenter; placeholderText: "New box set name"

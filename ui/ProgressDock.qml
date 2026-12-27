@@ -1,4 +1,4 @@
-// Progress pills at the top right, under the top bar: one per long job (scraping a folder, downloading artwork, a component or an
+// Progress pills in the corner where notifications show: one per long job (scraping a folder, downloading artwork, a component or an
 // update). They drop in, fill as the job goes, turn green when it is done and lift away a moment later.
 // Jobs come from Backend.jobs (utils/progress.py); a ListModel keeps each pill alive between updates so only new
 // ones animate in.
@@ -39,6 +39,7 @@ Item {
         anchors { left: parent.left; right: parent.right; top: parent.top }
         height: contentHeight
         interactive: false
+        verticalLayoutDirection: Theme.noticeCorner[0] === "t" ? ListView.TopToBottom : ListView.BottomToTop
         spacing: 8
         model: model
         add: Transition {
@@ -63,7 +64,7 @@ Item {
             HoverHandler { id: over }
             clip: small
             width: small ? 46 : list.width
-            anchors.right: parent.right
+            x: Theme.noticeCorner[1] === "l" ? 0 : parent.width - width
             Behavior on width { NumberAnimation { duration: 220 * Theme.motion; easing.type: Easing.OutCubic } }
             height: root.pillH
             radius: 14
@@ -77,8 +78,8 @@ Item {
             readonly property real frac: model.total > 0 ? Math.min(1, model.done / model.total) : (finished ? 1 : 0)
             readonly property color tone: model.state === "failed" ? Theme.red : model.state === "done" ? Theme.green : Theme.blue
             // drops in from just under the top bar
-            transform: Translate { id: drop; y: -14 }
-            Component.onCompleted: dropIn.start()
+            transform: Translate { id: drop }
+            Component.onCompleted: { drop.y = Theme.noticeCorner[0] === "t" ? -14 : 14; dropIn.start() }
             NumberAnimation { id: dropIn; target: drop; property: "y"; to: 0; duration: 300 * Theme.motion; easing.type: Easing.OutCubic }
 
             Rectangle { z: -1; anchors.fill: parent; anchors.topMargin: 6; anchors.margins: -2; radius: 16; color: "#59000000" }   // shadow

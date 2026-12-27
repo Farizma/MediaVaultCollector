@@ -175,8 +175,8 @@ Item {
                 Row {
                     Layout.bottomMargin: 16
                     spacing: 10
-                    Rectangle { width: 44; height: 44; radius: 13; color: Theme.fillHover; border.color: Theme.lineStrong
-                        HudIcon { anchors.centerIn: parent; width: 26; height: 26; kind: "gear"; color: Theme.green } }
+                    Item { width: 44; height: 44            // the gear itself is 44 across (its icon has room around it)
+                        HudIcon { anchors.centerIn: parent; width: 52; height: 52; kind: "gear"; color: Theme.green } }
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
                         Text { text: "Vault Settings"; color: Theme.text; font.pixelSize: 17; font.weight: Font.ExtraBold }

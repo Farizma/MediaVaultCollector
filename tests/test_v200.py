@@ -161,7 +161,7 @@ class FileTagTests(unittest.TestCase):
         from utils.media_probe import MAX_TAGS, embedded_tags
         got = embedded_tags({"GENRE": "Travel, Nature;travel", "Artist": "Smith, John", "keywords": "https://x.example, 123, sea",
                              "title": "A title", "encoder": "Lavf", "studio": "Unknown"})
-        self.assertEqual(got, ["Travel", "Nature", "sea", "Smith, John"])
+        self.assertEqual(got, ["Travel", "Nature", "sea", "Smith", "John"])
         self.assertEqual(embedded_tags(None), [])
         self.assertEqual(len(embedded_tags({"genre": ",".join(f"Kind {i}" for i in range(50))})), MAX_TAGS)
 

@@ -211,6 +211,13 @@ class InsideTheFileTests(Base):
         long = " x ".join(f"Somebody {c}" for c in "ABCDEF")            # longer than one tag may be, but its names are not
         self.assertEqual(len(embedded_tags({"album": long})), 6)
 
+    def test_names_joined_by_a_comma_or_semicolon(self):
+        from utils.media_probe import embedded_tags
+        for joined in ("Flick, Karma, Kasdaq", "Flick;Karma; Kasdaq", "Flick,Karma x Kasdaq", "Flick | Karma, Kasdaq,"):
+            self.assertEqual(embedded_tags({"album": joined}), ["Flick", "Karma", "Kasdaq"], joined)
+        self.assertEqual(embedded_tags({"artist": "Ray Stone, Jr., Ann"}), ["Ray Stone, Jr.", "Ann"])
+        self.assertEqual(embedded_tags({"publisher": "Blue Studio, Inc."}), ["Blue Studio, Inc."])
+
     def test_what_explorer_saves_for_windows_only(self):
         from utils.media_probe import windows_fields
         be = lambda n, size=4: n.to_bytes(size, "big")

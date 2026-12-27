@@ -45,7 +45,8 @@ def channel_label(raw: str) -> str:
 _LISTS = ("genre", "keywords", "keyword", "tags", "category", "mood")                   # "Drama, Comedy" is two
 _NAMES = ("artist", "album_artist", "performer", "actor", "director", "studio", "production_studio", "publisher", "network",
           "producer", "writer", "composer", "conductor", "album", "show", "copyright", "make", "model")
-_TOGETHER = ("album", "artist", "album_artist", "performer", "actor")                   # "Mia x Theo" is two people
+_TOGETHER = ("album", "artist", "album_artist", "performer", "actor", "director", "producer", "writer", "composer", "conductor")
+_COMMA = r",(?!\s*(?:jr|sr|i{2,3}|iv)\b)"              # "Mia, Theo" is two people, "Ray Stone, Jr." is one
 _SKIP = re.compile(r"^(title|sort[_-].*|.*[_-]sort|.*date.*|.*time.*|year|encod.*|.*encoder.*|.*encoding.*|tool|software|.*writing.*|major_brand|"
                    r"minor_version|compatible_brands|handler.*|vendor.*|language|lyrics.*|track.*|disc.*|episode.*|season.*|part.*|"
                    r"media_type|hd_video|gapless.*|compilation|purl|.*url.*|.*id|itun.*|wmfsdk.*|device.*|isvbr|is_.*|bps.*|number_of.*|"
@@ -66,7 +67,7 @@ def _pieces(key: str, value: str) -> list[str]:
     list of short things, and none when it is prose."""
     if key in _NAMES:
         out = []
-        for p in re.split(r"[;|\0\n]", value):              # "Smith, John" stays one name
+        for p in re.split(r"[;|\0\n]" + (f"|{_COMMA}" if key in _TOGETHER else ""), value, flags=re.I):   # "Blue Studio, Inc." is one
             both = re.split(r"\s+[x\u00D7]\s+", p.strip(), flags=re.I) if key in _TOGETHER else [p]
             out += both if len({b.casefold() for b in both}) > 1 else [p]        # "Hunter x Hunter" is one name
         return out

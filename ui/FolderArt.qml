@@ -1,13 +1,17 @@
 // Make a folder card's picture: four slices of the folder's thumbnails (chosen below the preview), each dragged on its
 // own, and the name on a slanted tag bottom right. The preview uses utils/folder_art.py's geometry (1280 x 720).
-//   FolderArt { id: a }     a.load(rel, name, [{path, url, iw, ih}])   (every thumbnail; four are picked at random)
+//   FolderArt { id: a }     a.load(rel, name, [{path, url, iw, ih}], {})   (every thumbnail; four are picked at random,
+//   or a picture made before as it was: {slices: [{path, fx, fy}, or {} for one that is gone]})
 import QtQuick
 import QtQuick.Controls
 
 Sheet {
     id: art
-    title: "Generate a picture"
-    sub: "Click a slice, then a thumbnail below to put it there. Drag a slice to move it."
+    title: editing ? "Edit the picture" : "Generate a picture"
+    sub: (gone === 0 ? "" : gone === 1 ? "One thumbnail is no longer there, so another took its place. " : gone + " thumbnails are no longer there, so others took their place. ")
+        + "Click a slice, then a thumbnail below to put it there. Drag a slice to move it."
+    property bool editing: false                // a picture made here before, opened as it was
+    property int gone: 0                        // its slices whose thumbnail is no longer there
     maxWidth: 720
     maxHeight: 840
     property string rel: ""
@@ -15,9 +19,23 @@ Sheet {
     property int current: 0                     // the slice a clicked thumbnail goes into
     property int edits: 0                       // bumped on every change of picks, so the numbers below follow
     ListModel { id: picks }                     // {path, url, iw, ih, fx, fy}, left to right
-    function load(folder, name, list) {
-        rel = folder; field.text = name; thumbs = list
-        shuffle(); open()
+    function load(folder, name, list, was) {
+        rel = folder; field.text = name; thumbs = list; gone = 0
+        editing = (was.slices || []).length > 0
+        shuffle()
+        if (editing) restore(was.slices)
+        open()
+    }
+    function restore(slices) {
+        var used = slices.map(function(s) { return s.path || "" })
+        var spare = thumbs.filter(function(t) { return used.indexOf(t.path) < 0 })
+        picks.clear()
+        for (var i = 0; i < slices.length; i++) {
+            var s = slices[i], t = thumbs.filter(function(x) { return x.path === s.path })[0]
+            if (t) picks.append({ path: t.path, url: t.url, iw: t.iw, ih: t.ih, fx: s.fx, fy: s.fy })
+            else { gone++; if (spare.length) picks.append(entry(spare.shift())) }
+        }
+        edits++
     }
     function entry(t) { return { path: t.path, url: t.url, iw: t.iw, ih: t.ih, fx: 0.5, fy: 0.5 } }
     function shuffle() {

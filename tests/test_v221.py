@@ -54,5 +54,81 @@ class EdgeTests(unittest.TestCase):
         self.assertEqual(sorted(plain), ["Dashboard.qml", "Dashboard.qml", "EdgePopup.qml"])
 
 
+def photo(path, seed, size=(960, 540)):
+    """A picture with something different everywhere in it."""
+    import random
+    from PIL import Image, ImageFilter
+    rnd = random.Random(seed)
+    im = Image.new("RGB", (24, 14))
+    im.putdata([tuple(rnd.randrange(256) for _ in range(3)) for _ in range(24 * 14)])
+    im.resize(size, Image.Resampling.BICUBIC).filter(ImageFilter.GaussianBlur(4)).save(path, quality=88)
+    return Path(path)
+
+
+class EditPictureTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.thumbs = [photo(self.root / f"t{n}.webp", n) for n in range(7)] + [photo(self.root / "tall.webp", 9, (500, 740))]
+        self.dest = self.root / "out.webp"
+        t = self.thumbs
+        self.slices = [(t[3], 0.2, 0.5), (t[7], 0.7, 0.5), (t[0], 1.0, 0.5), (t[5], 0.0, 0.5)]
+
+    def old(self, name="Ann", slices=None):
+        """As 2.2.0 wrote it: nothing inside says how."""
+        from PIL import Image
+        from utils import folder_art
+        folder_art.make(name, slices or self.slices, self.dest)
+        with Image.open(self.dest) as im:
+            im.load()
+            im.info.pop("exif", None)
+            Image.frombytes("RGB", im.size, im.convert("RGB").tobytes()).save(self.dest, "WEBP", quality=92)
+
+    def same(self, got, want):
+        self.assertEqual([Path(g["path"]).name if g else None for g in got], [w[0].name if w else None for w in want])
+        for g, w in zip(got, want):
+            if w:
+                self.assertAlmostEqual(g["fx"], w[1], delta=0.02)
+
+    def test_a_picture_remembers_how_it_was_made(self):
+        from ui.dashboard import Dashboard
+        from utils import folder_art
+        folder_art.make("Ann \u2665", self.slices, self.dest, str(self.root))
+        self.assertEqual(folder_art.recipe(self.dest)["slices"][0], ["t3.webp", 0.2, 0.5])          # not where the drive is
+        name, got = Dashboard._made_from("Ann", self.dest, str(self.root), self.thumbs)
+        self.assertEqual(name, "Ann \u2665")
+        self.same(got, self.slices)
+
+    def test_one_from_before_is_worked_out(self):
+        from ui.dashboard import Dashboard
+        from utils import folder_art
+        self.old()
+        self.assertEqual(folder_art.recipe(self.dest), {})
+        name, got = Dashboard._made_from("Ann", self.dest, str(self.root), self.thumbs)
+        self.assertEqual(name, "Ann")
+        self.same(got, self.slices)
+        two = [self.slices[0], self.slices[2]]
+        self.old("", two)                                               # two slices, no name
+        name, got = Dashboard._made_from("Ann", self.dest, str(self.root), self.thumbs)
+        self.assertEqual(name, "")
+        self.same(got, two)
+
+    def test_a_thumbnail_that_moved_or_went(self):
+        from ui.dashboard import Dashboard
+        from utils import folder_art
+        folder_art.make("Ann", self.slices, self.dest, str(self.root))
+        self.thumbs[3].rename(self.root / "renamed.webp")
+        self.thumbs[0].unlink()
+        left = [self.root / "renamed.webp", *self.thumbs[1:3], *self.thumbs[4:]]
+        _name, got = Dashboard._made_from("Ann", self.dest, str(self.root), left)
+        self.same(got, [(left[0], 0.2, 0.5), self.slices[1], None, self.slices[3]])
+
+    def test_your_own_picture_is_not_editable(self):
+        from ui.dashboard import save_folder_picture
+        from utils import folder_art
+        save_folder_picture(str(self.thumbs[0]), 0, 0, 1, 1, 0, self.dest)
+        self.assertIsNone(folder_art.recipe(self.dest))
+        self.assertIsNone(folder_art.recipe(self.root / "nothing.webp"))
+
+
 if __name__ == "__main__":
     unittest.main()

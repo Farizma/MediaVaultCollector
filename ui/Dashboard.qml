@@ -1472,7 +1472,7 @@ Item {
     ArtCropper { id: folderCrop; anchors.fill: parent }       // a folder card's picture: frame it, or fit it whole
     Connections { target: Backend; function onFolderPicturePicked(rel, url, path) { folderCrop.open(rel, "folder", url, path) } }
     FolderArt { id: folderArt; anchors.fill: parent }          // a folder picture made from its thumbnails
-    Connections { target: Backend; function onFolderArtReady(rel, name, slices) { folderArt.load(rel, name, slices) } }
+    Connections { target: Backend; function onFolderArtReady(rel, name, thumbs, was) { folderArt.load(rel, name, thumbs, was) } }
     ActorSheet { id: actorSheet; anchors.fill: parent; onAdded: if (detail.visible) detail.refresh() }
     ResumeAsk { id: resumeAsk; anchors.fill: parent }
     Connections { target: Backend; function onFolderPicked(path, name) { folderSheet.open(path, name) } }
@@ -1635,8 +1635,11 @@ Item {
     Popup {
         id: folderMenu
         property var info: ({})
+        property bool made: false                // its picture was generated here: it can be edited
+        readonly property bool has: (info.picture || "") !== ""
         function show(info, item, mx, my) {
             folderMenu.info = info
+            made = info.kind === "folder" && info.picture !== "" && Backend.folderPictureMade(info.rel)
             var p = item.mapToItem(dash, mx, my)
             x = Math.max(8, Math.min(p.x, dash.width - width - 8)); y = Math.max(8, Math.min(p.y, dash.height - implicitHeight - 8))
             open()
@@ -1655,10 +1658,11 @@ Item {
             Repeater {
                 model: [
                     { t: "Open", show: true, f: function() { dash.openFolder(folderMenu.info.rel) } },
-                    { t: "Choose a picture\u2026", show: folderMenu.info.kind === "folder", f: function() { Backend.pickFolderPicture(folderMenu.info.rel) } },
-                    { t: "Generate a picture\u2026", show: folderMenu.info.kind === "folder" && folderMenu.info.picture === "",
+                    { t: "Edit the picture\u2026", show: folderMenu.made, f: function() { Backend.editFolderPicture(folderMenu.info.rel) } },
+                    { t: folderMenu.has ? "Replace the picture\u2026" : "Choose a picture\u2026", show: folderMenu.info.kind === "folder", f: function() { Backend.pickFolderPicture(folderMenu.info.rel) } },
+                    { t: folderMenu.has ? "Generate a new picture\u2026" : "Generate a picture\u2026", show: folderMenu.info.kind === "folder",
                       f: function() { Backend.generateFolderPicture(folderMenu.info.rel) } },
-                    { t: "Remove the picture", show: folderMenu.info.kind === "folder" && folderMenu.info.picture !== "",
+                    { t: "Remove the picture", show: folderMenu.info.kind === "folder" && folderMenu.has,
                       f: function() { Backend.clearFolderPicture(folderMenu.info.rel) } },
                     { t: folderMenu.info.fav ? "Unpin from the front" : "Pin to the front", show: folderMenu.info.kind === "folder",
                       f: function() { Backend.toggleFolderFav(folderMenu.info.rel) } }

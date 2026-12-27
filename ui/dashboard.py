@@ -1347,10 +1347,25 @@ class Dashboard(QObject):
             return
         self._refresh_subtabs()
 
-    folderArtReady = Signal(str, str, "QVariantList")    # folder (rel), name, its thumbnails: the generator opens on them
+    # folder (rel), name, its thumbnails, and when editing {slices: [{path, fx, fy} or {}]}: the generator opens on them
+    folderArtReady = Signal(str, str, "QVariantList", "QVariantMap")
+
+    @Slot(str, result=bool)
+    def folderPictureMade(self, rel: str) -> bool:
+        """Whether a folder's picture was generated here (so it can be edited)."""
+        from utils import folder_art
+        return self._tab >= 0 and folder_art.recipe(folder_picture_path(self._tab, rel)) is not None
+
+    @Slot(str)
+    def editFolderPicture(self, rel: str):
+        """The generator again, with the picture as it was made."""
+        self._folder_art(rel, True)
 
     @Slot(str)
     def generateFolderPicture(self, rel: str):
+        self._folder_art(rel, False)
+
+    def _folder_art(self, rel: str, edit: bool) -> None:
         """Gather the folder's thumbnails for a generated picture; the popup picks, frames and saves."""
         tab = self._tab
         d = db.get_directory(tab) if tab >= 0 else None
@@ -1359,22 +1374,46 @@ class Dashboard(QObject):
 
         def run():
             from utils import folder_art
-            thumbs = []
+            thumbs, name, was = [], rel, {}
+
+            def add(p):
+                with Image.open(p) as im:
+                    im = ImageOps.exif_transpose(im)
+                    thumbs.append({"path": str(p), "url": file_url(p), "iw": im.width, "ih": im.height})
             try:
                 for p in folder_art.candidates(db.list_media(tab), d["folder_path"], rel):
                     try:
-                        with Image.open(p) as im:
-                            im = ImageOps.exif_transpose(im)
-                            thumbs.append({"path": str(p), "url": file_url(p), "iw": im.width, "ih": im.height})
+                        add(p)
                     except (OSError, ValueError):
                         continue
+                if edit and thumbs:
+                    name, slices = self._made_from(rel, folder_picture_path(tab, rel), d["folder_path"], [Path(t["path"]) for t in thumbs])
+                    for s in slices:                       # still there, but not what its title shows any more
+                        if s and not any(t["path"] == s["path"] for t in thumbs):
+                            add(s["path"])
+                    was = {"slices": slices}
             except Exception as e:
                 log.warning("folder picture for %s: %s", rel, e)
             if thumbs:
-                self.folderArtReady.emit(rel, rel, thumbs)
+                self.folderArtReady.emit(rel, name, thumbs, was)
             else:
                 self.toast.emit(f"No thumbnails in {rel} yet")
         threading.Thread(target=run, daemon=True).start()
+
+    @staticmethod
+    def _made_from(rel: str, pic: Path, root: str, thumbs: list[Path]) -> tuple[str, list[dict]]:
+        """(name, [{path, fx, fy}, or {} for one that is gone]) of a generated picture."""
+        from utils import folder_art
+        how = folder_art.recipe(pic) or {}
+        out = [[Path(os.path.join(root, p)), fx, fy] if os.path.isfile(os.path.join(root, p)) else None
+               for p, fx, fy in how.get("slices", [])]
+        gone = [n for n, s in enumerate(out) if not s]
+        if not how:                                        # made before 2.2.1
+            out = folder_art.recover(pic, thumbs)
+        elif gone:                                         # moved or renamed since: found by what it shows
+            out = [a or b for a, b in zip(out, folder_art.recover(pic, thumbs, gone, len(out)))]
+        name = how["name"] if how else rel if folder_art.tagged(pic) else ""
+        return name, [{"path": str(s[0]), "fx": s[1], "fy": s[2]} if s else {} for s in out]
 
     @Slot(str, str, str)
     def saveFolderArt(self, rel: str, name: str, slices: str):
@@ -1384,7 +1423,7 @@ class Dashboard(QObject):
         from utils import folder_art
         try:
             parts = [(Path(x["path"]), float(x["fx"]), float(x["fy"])) for x in json.loads(slices)]
-            if not folder_art.make(name, parts, folder_picture_path(self._tab, rel)):
+            if not folder_art.make(name, parts, folder_picture_path(self._tab, rel), db.get_directory(self._tab)["folder_path"]):
                 raise ValueError("none of the thumbnails could be read")
         except Exception as e:
             log.warning("folder picture for %s: %s", rel, e)

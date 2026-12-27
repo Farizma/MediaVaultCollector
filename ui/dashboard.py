@@ -11,6 +11,7 @@ import sys
 import threading
 import time
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 
 from PySide6.QtCore import Property, QAbstractListModel, QEvent, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
@@ -125,6 +126,12 @@ def episode_row(e: dict) -> dict:
 GALLERY_DROP_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff", ".avif"}
 MATCH_SOURCES_LABEL = {"tmdb": "TMDB", "tmdbset": "TMDB collections", "tvmaze": "TVmaze", "omdb": "IMDb", "anilist": "AniList",
                        "mal": "MyAnimeList", "kitsu": "Kitsu", "tpdb": "ThePornDB", "r18": "r18.dev"}
+
+
+@lru_cache(maxsize=100_000)
+def _video_url(path: str) -> str:
+    """A video's file:/// URL. Every card asks on every refresh, so each is worked out once."""
+    return QUrl.fromLocalFile(path).toString()
 
 
 def _bg(label: str, work, name: str) -> None:
@@ -717,7 +724,7 @@ class LibraryModel(QAbstractListModel):
         title, subtitle = display_titles(card, self.title_pref)
         return {"key": card["key"], "title": title, "subtitle": subtitle, "meta": meta, "_card": card, "progress": progress,
                 "done": bool(card["is_completed"]), "badge": f"{shows} episodes" if shows else f"{films} films" if films else "",
-                "video": file_url(card["file_path"], bust=False), "duration_ms": int((card["duration"] or 0) * 1000),
+                "video": _video_url(card["file_path"]), "duration_ms": int((card["duration"] or 0) * 1000),
                 "offline": not online, "year": (card["release_date"] or "")[:4]}
 
     @staticmethod

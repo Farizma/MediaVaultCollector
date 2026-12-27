@@ -8,7 +8,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps, ImageStat
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
 from utils.picture import pillow_image
 
@@ -130,7 +130,7 @@ def _slide(strip: Image.Image, img: Image.Image, near=None) -> tuple[float, floa
     best = (999.0, 0.5, 0.5)
     for d in at:
         x, y = (d, oy // 2) if ox >= oy else (ox // 2, d)
-        diff = sum(ImageStat.Stat(ImageChops.difference(want, img.crop((x, y, x + w, y + seen[3])))).mean) / 3
+        diff = sum(ImageChops.difference(want, img.crop((x, y, x + w, y + seen[3]))).tobytes()) / (w * seen[3] * 3)     # ImageStat is 10x slower
         if diff < best[0]:
             f = d / over if over else 0.5
             best = (diff, f, 0.5) if ox >= oy else (diff, 0.5, f)

@@ -209,6 +209,7 @@ class App:
 
     def _initial_scan(self):
         from watcher import scan_directory
+        self.dashboard.opened.wait(10)                 # the vault first: this would slow it down
         changed = False
         for d in self.db.list_directories():
             try:
@@ -657,6 +658,7 @@ def main() -> int:
     on_connection()                                      # a video opened while this one was still starting
 
     def load_engines():                                  # start-up only looked for their files (setup._looks_complete)
+        app.dashboard.opened.wait(10)
         broken = [n for n in ("mpv", "vlc") if not setup.has_lib(n)]
         if broken:
             logging.warning("video engine not loading: %s", ", ".join(broken))

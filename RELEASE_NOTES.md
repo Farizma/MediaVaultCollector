@@ -24,7 +24,7 @@ or download `MediaVault_v2.2.1_setup.exe` below.
   translations, tags, .nfo files, backups, updates, looking through folders, and a video that is still loading in the player.
 - **The heart in the selection bar works both ways:** it adds the selected titles to Favourites, or takes them off when all of them
   are favourites already. *Watchlist* does the same, and so does the right-click menu on a selection.
-- **Faster with a big library.** Switching tabs takes less time, and so does *Edit cover…* on covers made before this version.
+- **Faster with a big library.** The vault opens sooner: looking for new videos now waits until it is open. Switching tabs takes less time, and so does *Edit cover…* on covers made before this version.
 - **Settings: a larger gear** at the top, without the box around it.
 - **Folder card sizes in steps.** Each stop on the slider is one more or one fewer card per row. The cards fill the page, so the
   gaps are the same at every size.

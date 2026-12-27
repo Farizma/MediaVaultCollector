@@ -105,6 +105,27 @@ class ThumbnailsForAllTests(unittest.TestCase):
         self.assertEqual(self.opened, [])
 
 
+class StartTests(unittest.TestCase):
+    def test_the_vault_waits_only_for_its_first_screen(self):
+        from PIL import Image
+        from ui import dashboard
+        from utils import scraper
+        t = ThumbnailsForAllTests("test_every_title_whatever_its_layout")
+        t.setUp()
+        self.addCleanup(t.doCleanups)
+        for k in t.keys:
+            p = scraper.cover_path(db.get_media(k))
+            p.parent.mkdir(parents=True, exist_ok=True)
+            Image.new("RGB", (40, 60)).save(p, "WEBP")
+        opening, every = dashboard.card_jobs(1.0, first=2, opening=True), dashboard.card_jobs(1.0, first=2)
+        self.assertEqual(len(opening), 2)
+        self.assertTrue({j[:4] for j in opening} <= {j[:4] for j in every if j[4]})
+        self.assertGreaterEqual(len(every), 4)
+        self.assertFalse(t.d.opened.is_set())
+        t.d.mark_ready()
+        self.assertTrue(t.d.opened.is_set())                    # the scan starts now
+
+
 class MarkTests(unittest.TestCase):
     def test_a_selection_is_marked_only_when_all_of_it_is(self):
         t = ThumbnailsForAllTests("test_every_title_whatever_its_layout")

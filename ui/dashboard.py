@@ -219,9 +219,10 @@ def folder_cards(dir_id: int, root: str, items: list[dict], rows: list[dict], lo
     return head + out
 
 
-def card_jobs(dpr: float, first: int = cardcache.FIRST_SCREEN) -> list[tuple]:
+def card_jobs(dpr: float, first: int = cardcache.FIRST_SCREEN, opening: bool = False) -> list[tuple]:
     """Every card picture of every tab at the size its card draws it (sourceSize x display scaling), for
-    cardcache.warm: (path, mtime, w, h, into_memory). The first `first` cards of each tab go into memory."""
+    cardcache.warm: (path, mtime, w, h, into_memory). The first `first` cards of each tab go into memory.
+    opening: only those of the All tab, which is what the vault opens onto."""
     land, fold = set(db.hidden("landscape_dirs")), set(db.hidden("folders_dirs"))
     files, jobs, seen = FolderIndex(), [], {}
 
@@ -239,7 +240,7 @@ def card_jobs(dpr: float, first: int = cardcache.FIRST_SCREEN) -> list[tuple]:
         jobs.append((p, mtime, round(w * dpr), round(h * dpr), keep))
 
     index = db.search_index()
-    for d in [None] + db.list_directories():
+    for d in [None] + ([] if opening else db.list_directories()):
         tab = -1 if d is None else d["id"]
         cards = db.list_library(None if d is None else tab)
         if d is None:
@@ -254,7 +255,7 @@ def card_jobs(dpr: float, first: int = cardcache.FIRST_SCREEN) -> list[tuple]:
                 add(cardcache.local_path(fc["picture"]), 360, 360, keep) if fc["picture"] else None
                 for u in fc["covers"]:
                     add(cardcache.local_path(u), 200, 200, keep)
-        for n, c in enumerate(cards):
+        for n, c in enumerate(cards[:first] if opening else cards):
             art, keep = art_item(c), n < first
             if tab in land:
                 wide = wide_picture(c, art, files)
@@ -963,6 +964,7 @@ class Dashboard(QObject):
         self._grabs, self._grab_n, self._grab_gen = [], 0, 0          # screengrabs in RAM until added or dropped
         self._update_count = 0
         self._startup_ready = False
+        self.opened = threading.Event()                        # the vault may open: work that can wait starts now
         self.componentsChecked.connect(self._count_updates)
         self._firstPictures.connect(self.mark_ready)
         self._quitForUpdate.connect(self._quit_for_update)     # queued: runs on the main thread
@@ -1171,6 +1173,7 @@ class Dashboard(QObject):
     def mark_ready(self):
         if not self._startup_ready:
             self._startup_ready = True
+            self.opened.set()
             self.startupReadyChanged.emit()
 
     @Property(int, notify=updateCountChanged)
@@ -2034,10 +2037,10 @@ class Dashboard(QObject):
 
         def work():
             try:
+                cardcache.warm([j for j in card_jobs(dpr, opening=True) if cardcache.CACHE.has_copy(*j[:4])])
+                self._firstPictures.emit()
                 t = time.perf_counter()
                 jobs = card_jobs(dpr)
-                cardcache.warm([j for j in jobs if j[4] and cardcache.CACHE.has_copy(*j[:4])])
-                self._firstPictures.emit()
                 missing = sum(1 for j in jobs if not cardcache.CACHE.has_copy(*j[:4]))
                 listed = time.perf_counter() - t
                 if missing > 50:            # the first start after updating (or a big new folder): show it

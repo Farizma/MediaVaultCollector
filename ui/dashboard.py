@@ -32,7 +32,7 @@ SETTINGS = {"tour_pending", "update_channel", "developer_mode", "components_open
             "discord_details", "discord_state", "discord_paused", "discord_hide_adult", "discord_image_text",
             "discord_folders", "discord_hide_tags", "image_quality", "gpu_high_performance", "continue_watching", "lock_scope", "opensubtitles_key", "subtitlenexus_key", "subtitle_language",
             "recently_added", "resume_prompt", "auto_lock_minutes", "lock_on_minimize", "show_missing_episodes", "pip_keep_library",
-            "synopsis_box_height"}
+            "synopsis_box_height", "player_queue"}
 
 
 TITLE_LANGUAGES = [("english", "English"), ("romaji", "Romaji"), ("original", "Original")]
@@ -923,6 +923,7 @@ class Dashboard(QObject):
         self.app, self.library, self.tabs, self.frames = app, library, tabs, frames
         self.search_model = LibraryModel()          # the Search page's results: apart from the tab's own grid
         self._search_spec: dict = {}
+        self._searching = False        # the Search page is open (what shown_keys reads)
         self._needs_setup = True
         self._tab = -1
         self._subtabs: list = []
@@ -2129,6 +2130,52 @@ class Dashboard(QObject):
         item = self._target(key)
         if item:
             self.app.play(item["file_path"])
+
+    # -- the play queue (ui/play_queue.py)
+    def shown_keys(self) -> list:
+        """The cards on screen, in their order (the Search page's while it is open)."""
+        m = self.search_model if self._searching else self.library
+        return [r["key"] for r in m._rows if not r["offline"]]
+
+    @Slot(bool)
+    def searching(self, on: bool):
+        self._searching = on
+
+    @Slot("QVariantList", int)
+    def queueAdd(self, keys, at: int):
+        """Cards into the queue at a place (-1: the end). A series or box set adds everything from the next one to watch."""
+        paths = []
+        for key in keys or []:
+            if key.startswith(("show:", "set:")):
+                items = db.episodes_in(key[5:]) if key.startswith("show:") else db.films_in_set(key[4:])
+                paths += [i["file_path"] for i in (items[items.index(db.next_up(items)):] if items else [])]
+            elif item := db.get_media(key):
+                paths.append(item["file_path"])
+        self._queued(self.app.queue.add(paths, at))
+
+    @Slot("QVariantList", int)
+    def queueFiles(self, urls, at: int):
+        """Video files dropped on the queue from Explorer (in the library or not)."""
+        import setup
+        paths = [db.norm(QUrl(u).toLocalFile()) for u in urls or []]
+        paths = [p for p in paths if p.lower().endswith(setup.EXTENSIONS) and os.path.isfile(p)]
+        if paths:
+            self._queued(self.app.queue.add(paths, at))
+        else:
+            self.toast.emit("Only video files can go in the queue")
+
+    def _queued(self, n: int):
+        self.toast.emit(f"Added {n} video{'s' if n != 1 else ''} to the queue" if n else "Already in the queue")
+
+    @Slot(int)
+    def playQueue(self, i: int):
+        """Play this one of the queue now; -1: the first that can play."""
+        head = self.app.queue.head()
+        path = self.app.queue.path_at(i) if i >= 0 else head["path"] if head else ""
+        if path and os.path.isfile(path):
+            self.app.play(path)
+        else:
+            self.toast.emit("That video is not there right now. Is its drive connected?")
 
     # -- detail view
     @Slot(str, result="QVariantMap")
@@ -4103,6 +4150,7 @@ class Dashboard(QObject):
             engine.window_size = value
         elif key == "at_end":
             engine.at_end = value or "close"
+            self.app.set_next()
         elif key == "hud_style":       # "glass" or "classic": the player controls change at once
             import ui
             ui.THEME["glass"] = value != "classic"

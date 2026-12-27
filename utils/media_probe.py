@@ -5,6 +5,7 @@ player, so they live here instead of being written twice.
 """
 import json
 import logging
+import os
 import re
 import time
 from pathlib import Path
@@ -39,24 +40,128 @@ def channel_label(raw: str) -> str:
     return raw
 
 
-# what a file says about itself that makes a good tag (names as ffmpeg / mpv give them, any case). Its title,
-# description, comments, dates and encoder do not.
-_LISTS = ("genre", "keywords", "keyword", "tags")                                       # "Drama, Comedy" is two
-_NAMES = ("artist", "album_artist", "performer", "actor", "director", "studio", "production_studio", "publisher", "network")
+# What a file says about itself becomes its tags, from every field (names as ffmpeg / mpv give them, any case) except
+# these: its title, dates, numbering, and what the program that wrote it left behind.
+_LISTS = ("genre", "keywords", "keyword", "tags", "category", "mood")                   # "Drama, Comedy" is two
+_NAMES = ("artist", "album_artist", "performer", "actor", "director", "studio", "production_studio", "publisher", "network",
+          "producer", "writer", "composer", "conductor", "album", "show", "copyright", "make", "model")
+_SKIP = re.compile(r"^(title|sort[_-].*|.*[_-]sort|.*date.*|.*time.*|year|encod.*|.*encoder.*|.*encoding.*|tool|software|.*writing.*|major_brand|"
+                   r"minor_version|compatible_brands|handler.*|vendor.*|language|lyrics.*|track.*|disc.*|episode.*|season.*|part.*|"
+                   r"media_type|hd_video|gapless.*|compilation|purl|.*url.*|.*id|itun.*|wmfsdk.*|device.*|isvbr|is_.*|bps.*|number_of.*|"
+                   r"_statistics.*|.*provider.*|.*version.*|rating|.*rating|location.*|xmp.*|cover.*|rotate|variant.*|android.*|"
+                   r".*fullframerate.*|.*identifier.*)$")
 _JUNK = {"unknown", "other", "none", "misc", "undefined", "n/a", "various", "various artists", "video", "default"}
-MAX_TAGS = 12
+MAX_TAGS = 30
+READ = 2             # goes up when more is read from a file, so files already in the library are read again
+
+
+def _field(key: str) -> str:
+    """"com.apple.quicktime.make", "WM/Mood", "ALBUM ARTIST" -> make, mood, album_artist"""
+    return re.sub(r"[ -]", "_", re.split(r"[./]", str(key).casefold())[-1])
+
+
+def _pieces(key: str, value: str) -> list[str]:
+    """One field as tag names. Free text (a comment, a description) is a tag when it is short, several when it is a
+    list of short things, and none when it is prose."""
+    if key in _NAMES:
+        return re.split(r"[;|\0\n]", value)                # "Smith, John" stays one name
+    parts = [p for p in re.split(r"[;,|\0\n#]", value) if p.strip()]
+    if key in _LISTS or all(len(p.split()) <= 4 for p in parts):
+        return parts
+    return [value]
 
 
 def embedded_tags(metadata: dict | None) -> list[str]:
-    """The genres, keywords, people and studio saved inside a file, as tag names. Links, codes and long text are left out."""
-    data = {str(k).casefold(): str(v) for k, v in (metadata or {}).items() if v}
-    found = [t for keys, split in ((_LISTS, r"[;,|\0\n]"), (_NAMES, r"[;|\0\n]"))       # "Smith, John" stays one name
-             for k in keys if k in data for t in re.split(split, data[k])]
+    """Everything saved inside a file that can be a tag: genres, keywords, people, studio, album, comment and any other
+    field. Links, codes, numbers and long text are left out."""
+    data = {}
+    for k, v in (metadata or {}).items():
+        if v and not _SKIP.match(_field(k)):
+            data.setdefault(_field(k), []).append(str(v))
+    known = _LISTS + _NAMES
+    keys = sorted(data, key=lambda k: known.index(k) if k in known else len(known))        # genres first: there is a limit
     out = {}
-    for t in (" ".join(x.split()).strip(" #\"'") for x in found):
-        if 2 <= len(t) <= 40 and t.casefold() not in _JUNK and re.search(r"[^\W\d_]", t) and not re.search(r"https?:|www\.|\.com\b", t, re.I):
+    for t in (" ".join(x.split()).strip(" #\"'") for k in keys for v in data[k] for x in _pieces(k, v)):
+        if 2 <= len(t) <= 40 and t.casefold() not in _JUNK and re.search(r"[^\W\d_]", t) \
+                and not re.search(r"https?:|www\.|\.com\b|[0-9a-f]{8}-[0-9a-f]{4}", t, re.I):
             out.setdefault(t.casefold(), t)
     return list(out.values())[:MAX_TAGS]
+
+
+def _boxes(f, start: int, end: int):
+    """(name, first byte, end) of each box in an MP4 between two places."""
+    while start + 8 <= end:
+        f.seek(start)
+        head = f.read(16)
+        if len(head) < 8:
+            return
+        size, body = int.from_bytes(head[:4], "big"), start + 8
+        if size == 1:
+            size, body = int.from_bytes(head[8:16], "big"), start + 16
+        stop = end if size == 0 else start + size
+        if stop < body or stop > end:
+            return
+        yield head[4:8], body, stop
+        start = stop
+
+
+def windows_fields(path) -> dict[str, str]:
+    """What File Explorer's Details tab saves in an .mp4 or .mov where only Windows looks (the "Xtra" box: Tags,
+    Directors, Producers, Publisher, Mood ...), which mpv does not report."""
+    out = {}
+    if Path(path).suffix.lower() not in (".mp4", ".m4v", ".mov"):
+        return out
+    try:
+        with open(path, "rb") as f:
+            spans = [(0, f.seek(0, 2))]
+            for name in (b"moov", b"udta", b"Xtra"):
+                spans = [(a, b) for s in spans for n, a, b in _boxes(f, *s) if n == name]
+            for a, b in spans:
+                f.seek(a)
+                raw, at = f.read(min(b - a, 1 << 20)), 0
+                while at + 12 <= len(raw):                  # size, name, how many values, then each: size, kind, value
+                    size, n = int.from_bytes(raw[at:at + 4], "big"), int.from_bytes(raw[at + 4:at + 8], "big")
+                    end, p = at + size, at + 8 + n + 4
+                    if size < 12 or end > len(raw) or p > end:
+                        break
+                    values = []
+                    while p + 6 <= end:
+                        vs = int.from_bytes(raw[p:p + 4], "big")
+                        if vs < 6 or p + vs > end:
+                            break
+                        if raw[p + 4:p + 6] == b"\0\x08":                                    # text
+                            values.append(raw[p + 6:p + vs].decode("utf-16-le", "ignore").strip("\0"))
+                        p += vs
+                    if values:
+                        out[raw[at + 8:at + 8 + n].decode("ascii", "ignore")] = ";".join(values)
+                    at = end
+    except OSError:
+        log.debug("no Windows fields read from %s", path, exc_info=True)
+    return out
+
+
+def _stamp(path) -> int:
+    """When the file last changed: its details are read again when this moves on."""
+    try:
+        return int(os.path.getmtime(path))
+    except OSError:
+        return 0
+
+
+def unread(path, file_tags: str | None) -> bool:
+    """Whether this file's own details have to be read (never read, by an older version, or the file changed)."""
+    if not os.path.isfile(path):
+        return False                          # its drive is away: another time
+    try:
+        d = json.loads(file_tags or "{}")
+        return d.get("read") != READ or d.get("at") != _stamp(path)
+    except (ValueError, AttributeError):
+        return True
+
+
+def unreadable(path) -> str:
+    """Kept for a file nothing could be read from, so it is not tried again until it changes."""
+    return json.dumps({"subs": None, "read": READ, "at": _stamp(path)})
 
 
 class HeadlessPlayer:
@@ -67,7 +172,7 @@ class HeadlessPlayer:
         self._p = mpv.MPV(vo="null", ao="null", pause=True, hr_seek="yes", keep_open="yes")
 
     def open(self, path, timeout: float = 8.0) -> bool:
-        p = self._p
+        p, self._path = self._p, str(path)
         p.command("stop")  # clears the previous file's duration so we do not read stale values
         time.sleep(0.05)
         p.play(str(path))
@@ -90,8 +195,8 @@ class HeadlessPlayer:
                 "resolution": resolution_label(p.width or 0, p.height or 0),
                 "codec": _CODECS.get(fmt, fmt.upper() or None),
                 "audio_layout": layout or None,
-                "file_tags": json.dumps({"hdr": self._hdr(), "tags": embedded_tags(p.metadata),
-                                         "subs": self._subs()}, ensure_ascii=False)}
+                "file_tags": json.dumps({"hdr": self._hdr(), "tags": embedded_tags({**windows_fields(self._path), **(p.metadata or {})}),
+                                         "subs": self._subs(), "read": READ, "at": _stamp(self._path)}, ensure_ascii=False)}
 
     def _subs(self) -> list[dict]:
         """The subtitle tracks inside the file (files beside it are looked up when they are shown)."""

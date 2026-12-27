@@ -1,7 +1,29 @@
-## MediaVault Collector 2.2.2
+## MediaVault Collector 2.3.0
 
 **Install or update:** Settings › About › Updates › Download & install (it installs inside the app and reopens),
-or download `MediaVault_v2.2.2_setup.exe` below.
+or download `MediaVault_v2.3.0_setup.exe` below.
+
+### 2.3.0
+- **A queue.** The new *Queue* button opens it on the right of the library. Drag videos in from the grid, the shelf or the rows
+  above it, right-click › *Add to queue*, or select several and add them together. A series or box set adds everything from the
+  next one to watch. Video files can also be dropped in from File Explorer.
+- **Change the queue as you like:** drag a video up or down to reorder it, or out of the panel to take it off. Rest the pointer on one to
+  play it now or take it off. *Play* at the bottom starts it when nothing is playing. It is still there the next time you open MediaVault.
+- **The same queue in the player,** on the right, with the same dragging. It comes and goes with the controls; the *Queue* button hides
+  it, and MediaVault remembers that.
+- **Play the next video:** a new choice in Settings › Playback › *When a video ends*. It goes on through the list you started
+  from, in the order it is shown, or through the folder of a video opened from Windows. The queue and the next episode come first.
+- **Up Next shows for all of them,** not only for episodes: the picture shrinks a few seconds before the end and says what comes
+  next. Enter plays it at once.
+- **The player's controls fade out sooner:** 1.5 seconds after the mouse rests instead of 3. While the pointer is on them, they stay longer.
+- **The 10 second buttons stay the same size,** with a larger arrow and number.
+- **"Open with" offers 22 kinds of video,** now also .mov, .m4v, .wmv, .webm, .mpg, .mpeg, .m2v, .ts, .m2ts, .mts, .vob, .flv, .f4v, .3gp, .3g2,
+  .ogv, .asf, .divx and .mxf. If you had it on already, the new ones are added by themselves.
+- **Everything saved inside a file becomes a tag:** the album, the comment and every other field that fits one, next to the genres, keywords
+  and people read before. For .mp4 and .mov that includes what only Windows sees, such as the *Tags* and *Directors* of File Explorer's
+  Details tab. Links, numbers, dates and long text are left out, and so is the title. Your library is read again once, in the background.
+- **Change a file's details in Windows and its tags follow,** within a moment while MediaVault is open, or the next time it starts.
+- **Fixed: the next episode could start paused** when the one before it had played to its very end.
 
 ### 2.2.2
 - **What's New: one way to close it.** The *Close* button is gone; the × in the corner does it.

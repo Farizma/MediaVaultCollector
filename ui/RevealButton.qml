@@ -8,6 +8,8 @@ Rectangle {
     property string label: ""
     property color iconColor: Theme.text
     property bool active: false
+    property bool still: false                // never widens: the icon says it all (the 10 second buttons)
+    property int count: 0                     // a number on the corner (videos in the queue)
     property bool toggled: false              // an on/off switch that is on (Black Out): accent tint and ring
     property color onColor: Theme.green
     // Switching: the label fades out, "On" / "Off" fades in, then the label comes back. Opens the box while it plays,
@@ -20,16 +22,16 @@ Rectangle {
     property string tip: ""
     signal clicked()
 
-    readonly property bool open: area.containsMouse || flashing
+    readonly property bool open: !still && (area.containsMouse || flashing)
     readonly property int pad: 12
-    readonly property real restIcon: 24
+    readonly property real restIcon: still ? 38 : 24
     readonly property real openIcon: 18
 
     implicitHeight: 48
     implicitWidth: open ? pad + openIcon + 8 + label_.implicitWidth + pad + 2 : 52
     radius: 14
     clip: true
-    color: Qt.rgba(1, 1, 1, (active ? 0.12 : 0) + (open ? 0.20 : 0.10))
+    color: Qt.rgba(1, 1, 1, (active ? 0.12 : 0) + (area.containsMouse || open ? 0.20 : 0.10))
     border.color: toggled ? onColor : Theme.lineStrong
     border.width: toggled ? 1.5 : 1
     scale: area.pressed ? 0.96 : 1
@@ -73,6 +75,7 @@ Rectangle {
         Behavior on x { NumberAnimation { duration: 260 * Theme.motion; easing.type: Easing.OutQuint } }
         Behavior on opacity { NumberAnimation { duration: 180 * Theme.motion; easing.type: Easing.OutCubic } }
     }
+    Badge { count: root.count; color: Theme.blue; anchors { right: parent.right; top: parent.top; margins: 3 } }
     MouseArea {
         id: area
         anchors.fill: parent

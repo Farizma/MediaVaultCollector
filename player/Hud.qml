@@ -69,6 +69,10 @@ Window {
         property real originY: 0
         property real anchorRight: 0
         function poke() { controlsOn = true; idle.restart() }
+        // ---- the queue: with the controls, on the right, until you hide it (remembered). An empty one stays away
+        property bool queueOpen: false
+        function showQueue(on) { queueOpen = on; Backend.setSetting("player_queue", on ? "1" : "0") }
+        Connections { target: win; function onVisibleChanged() { if (win.visible) root.queueOpen = Backend.setting("player_queue") !== "0" && Queue.count > 0 } }
         function vrFormatLabel(code) {
             var f = (win.st.vrFormats || []).filter(function(x) { return x.code === code })
             return f.length ? f[0].label : "2D"
@@ -93,7 +97,10 @@ Window {
         }
         Connections { target: win; function onStChanged() { if (!volPill.active && win.st.volume !== undefined) root.vol = win.st.volume } }
 
-        Timer { id: idle; interval: 3000; onTriggered: if (!root.cropping && root.popup === "" && !win.st.paused) root.controlsOn = false }
+        // the controls go soon after the mouse rests; over the controls or the queue, only after a longer rest
+        readonly property bool onControls: barHover.hovered || topHover.hovered || queuePanel.hovered
+        Timer { id: idle; interval: root.onControls ? 4000 : 1500
+            onTriggered: if (queuePanel.busy) restart(); else if (!root.cropping && root.popup === "" && !win.st.paused) root.controlsOn = false }
 
         Keys.onPressed: (e) => {
             root.poke()
@@ -210,6 +217,7 @@ Window {
                 Behavior on y { enabled: Theme.motion > 0; SpringAnimation { spring: 4; damping: 0.18; epsilon: 0.2 } } }
             RowLayout {
                 id: topRow
+                HoverHandler { id: topHover; onPointChanged: if (hovered) root.poke() }
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 28 }
                 spacing: 14
                 GlassButton { tip: win.st.playerOnly ? "Close (Esc)" : "Back to the library (Esc)"; label: win.st.playerOnly ? "Close" : "Back"
@@ -259,6 +267,7 @@ Window {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: win.width < 1100 ? 16 : 28 }
             height: barCol.implicitHeight
             visible: root.hudOn || seekBubble.visible
+            HoverHandler { id: barHover; onPointChanged: if (hovered) root.poke() }
 
             ColumnLayout {
                 id: barCol
@@ -358,10 +367,11 @@ Window {
                             id: transport
                             anchors.centerIn: parent
                             spacing: 6
-                            GlassButton { label: win.st.paused ? "Play" : "Pause"; glyph: win.st.paused ? "\u25B6" : "\u275A\u275A"; primary: true; width: 104; implicitHeight: 48; radius: 14; onClicked: Player.togglePause() }
-                            RevealButton { tip: "Shortcut  \u2190"; iconKind: "back"; label: "Back 10s"; onClicked: Player.seekBy(-10) }
-                            RevealButton { tip: "Shortcut  \u2192"; iconKind: "forward"; label: "Forward 10s"; onClicked: Player.seekBy(10) }
-                            RevealButton { visible: (win.st.nextTitle || "") !== ""; tip: "Shortcut  Shift+N"; iconKind: "forward"; label: "Next episode"; onClicked: Player.playNext() }
+                            GlassButton { label: win.width < 1000 ? "" : win.st.paused ? "Play" : "Pause"; glyph: win.st.paused ? "\u25B6" : "\u275A\u275A"; primary: true; width: win.width < 1000 ? 56 : 104; implicitHeight: 48; radius: 14; onClicked: Player.togglePause() }
+                            RevealButton { tip: "Back 10 seconds (\u2190)"; iconKind: "back"; still: true; onClicked: Player.seekBy(-10) }
+                            RevealButton { tip: "Forward 10 seconds (\u2192)"; iconKind: "forward"; still: true; onClicked: Player.seekBy(10) }
+                            RevealButton { visible: (win.st.nextTitle || "") !== ""; tip: "Shortcut  Shift+N"; iconKind: "next"
+                                label: win.st.nextKind === "queue" ? "Next in the queue" : win.st.nextKind === "video" ? "Next video" : "Next episode"; onClicked: Player.playNext() }
                         }
                     }
                     // volume: speaker (click = mute), slider, percentage
@@ -398,7 +408,7 @@ Window {
                                         Behavior on scale { NumberAnimation { duration: 120 * Theme.motion } }
                                     }
                                 }
-                                Text { text: root.vol + "%"; width: 34; color: Theme.text; font.family: Theme.mono; font.pixelSize: 12
+                                Text { visible: win.width >= 960; text: root.vol + "%"; width: 34; color: Theme.text; font.family: Theme.mono; font.pixelSize: 12
                                     horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter }
                             }
                     }
@@ -428,12 +438,34 @@ Window {
                                 iconKind: "cc"; label: any ? "Subtitles" : "No subtitles"; opacity: any ? 1 : 0.45
                                 toggled: win.subs.some(function(t) { return t.id > 0 && t.on })
                                 id: ccBtn; active: root.popup === "cc"; onClicked: root.togglePopup("cc", ccBtn) }
+                            RevealButton { tip: "What plays next"; label: root.queueOpen ? "Hide the queue" : "Queue"; iconKind: "queue"; active: root.queueOpen; count: Queue.count
+                                onClicked: root.showQueue(!root.queueOpen) }
                             RevealButton { tip: "Audio and video tracks, speed, upscaling"; id: panelBtn; label: "Audio & Video"; iconKind: "panel"; iconColor: Theme.green
                                 active: root.popup === "panel"; onClicked: root.togglePopup("panel", panelBtn) }
                         }
                     }
                 }
             }
+        }
+
+        // ---------------------------------------------------------------- the queue
+        QueuePanel {
+            id: queuePanel
+            readonly property bool on: root.queueOpen && root.hudOn && root.popup === ""     // an open picker takes its place
+            property real shown: on ? 1 : 0
+            Behavior on shown { NumberAnimation { duration: 240 * Theme.motion; easing.type: Easing.OutCubic } }
+            visible: shown > 0
+            opacity: shown
+            width: Math.min(340, parent.width - 32)
+            x: parent.width - (width + bar.anchors.margins) * shown
+            y: 84
+            height: Math.max(180, bar.y - y - 14)
+            color: Theme.hud
+            canPlay: win.st.ended === true
+            emptyText: "Add videos from the library, or drop video files here."
+            onMoved: root.poke()
+            onHideAsked: root.showQueue(false)
+            onPlayAsked: (i) => Backend.playQueue(i)
         }
 
         // ---------------------------------------------------------------- Audio & Video panel
@@ -1104,7 +1136,7 @@ Window {
                 id: ring
                 anchors.centerIn: parent
                 width: 84; height: 84
-                property real frac: (win.st.autoplayLeft || 0) / 15
+                property real frac: (win.st.autoplayLeft || 0) / (win.st.autoplayOf || 15)
                 onFracChanged: requestPaint()
                 onPaint: {
                     var c = getContext("2d")
@@ -1123,7 +1155,7 @@ Window {
             visible: root.shrunk
             spacing: 4
             anchors { right: nextUp.left; rightMargin: 24; verticalCenter: nextUp.verticalCenter }
-            Text { anchors.right: parent.right; text: "UP NEXT"; color: Theme.faint; font.family: Theme.mono; font.pixelSize: 11 }
+            Text { anchors.right: parent.right; text: win.st.nextKind === "queue" ? "UP NEXT IN THE QUEUE" : "UP NEXT"; color: Theme.faint; font.family: Theme.mono; font.pixelSize: 11 }
             Text { anchors.right: parent.right; text: win.st.nextTitle || ""; color: Theme.text; font.pixelSize: 22; font.weight: Font.ExtraBold; font.letterSpacing: -0.4; elide: Text.ElideRight; width: Math.min(implicitWidth, win.width * 0.4) }
             Text { anchors.right: parent.right; text: "Press Enter to play now"; color: Theme.muted; font.pixelSize: 13 }
         }

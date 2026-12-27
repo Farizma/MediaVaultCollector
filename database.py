@@ -1543,9 +1543,9 @@ def hidden(kind: str) -> list:
         return []
 
 
-def unread_files() -> list[dict]:
-    """Titles whose file has not been read for its own tags yet (added before 2.0.0): uuid and path."""
-    return [dict(r) for r in conn().execute("SELECT uuid, file_path FROM media_items WHERE file_tags IS NULL OR file_tags NOT LIKE '%\"subs\"%' ORDER BY added_at DESC")]
+def files_read() -> list[dict]:
+    """Every title's uuid, path and what was read from its file, newest first (media_probe.unread says which to read)."""
+    return [dict(r) for r in conn().execute("SELECT uuid, file_path, file_tags FROM media_items ORDER BY added_at DESC")]
 
 
 def set_file_tags(pairs) -> None:

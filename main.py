@@ -75,6 +75,11 @@ class App:
         self.engine.on_setting = db.set_setting
         self.engine.pipChanged.connect(self._pip_changed)
         self.dashboard = Dashboard(self, self.library, self.tabs, self.frames)
+        from ui.play_queue import PlayQueue
+        self.queue, self._order = PlayQueue(self.dashboard.private_closed), []
+        self.queue.changed.connect(self.set_next)
+        self.dashboard.libraryChanged.connect(self.queue.refresh)
+        self.dashboard.lockedChanged.connect(self.queue.refresh)
         self.wizard = WizardController()
         self.watcher = Watcher(lambda _ids: self.dashboard.libraryChanged.emit())
         self.updates = None
@@ -164,6 +169,7 @@ class App:
             logging.exception("file types")
         from utils.discord_presence import Presence
         self.presence = Presence(db.get_setting)
+        self.queue.load()
         self.ready = True
         self.dashboard.start()
         self.dashboard.whats_new_after_update()      # the first start on a newer version: what changed
@@ -339,25 +345,72 @@ class App:
     def play(self, path, from_start=False):
         self._start_over = self.db.norm(path) if from_start else None   # resolve() skips the resume point once
         self.engine.screen = self.main_window.screen() if self.main_window else None
+        self._order = self.dashboard.shown_keys()       # autoplay goes on through the list as it is now
         self.engine.play(path)
 
     def resolve(self, path):
         from player.player_engine import Session
         from utils import scraper
         db = self.db
+        self.queue.take(path)
         item = db.get_media_by_path(path) if self.ready else None
         if not item:  # opened from Explorer and not in the library: plays, but nothing is saved
-            return Session(path=path, title=Path(path).stem)
+            s = Session(path=path, title=Path(path).stem)
+            self.set_next(s)
+            return s
         resume = item["last_position"] > 10 and not item["is_completed"] and getattr(self, "_start_over", None) != item["file_path"]
         self._start_over = None
-        nxt = db.next_episode(item["uuid"])
         credits_key = os.path.dirname(item["file_path"]) if item["media_type"] == "show" else item["file_path"]
-        return Session(path=item["file_path"], title=item["title"], uuid=item["uuid"],
+        s = Session(path=item["file_path"], title=item["title"], uuid=item["uuid"],
                        credits=db.get_credits(credits_key), credits_key=credits_key,
                        start=max(0, item["last_position"] - 3) if resume else 0,
-                       next_path=nxt["file_path"] if nxt else None, next_title=nxt["title"] if nxt else "",
                        intro=db.get_intro(os.path.dirname(item["file_path"])),
                        poster=scraper.poster_path(item), fanart=scraper.fanart_path(item))
+        self.set_next(s)
+        return s
+
+    def set_next(self, session=None):
+        """What plays after this video: the queue, else the next episode, else (Settings > Playback > When a video
+        ends > Play the next video) the next one in the list. Again whenever the queue or that setting changes."""
+        s = session or self.engine.session
+        if not s or not self.ready:
+            return
+        head = self.queue.head()
+        nxt, kind = (head and (head["path"], head["title"])), "queue"
+        if not nxt and s.uuid:
+            ep, kind = self.db.next_episode(s.uuid), "episode"
+            nxt = ep and (ep["file_path"], ep["title"])
+        if not nxt and self.engine.at_end == "next":
+            nxt, kind = self._following(s), "video"
+        (s.next_path, s.next_title), s.next_kind = nxt or (None, ""), kind
+
+    def _following(self, s):
+        """(path, title) of the video after this one in the list it was started from, or else in its folder."""
+        db = self.db
+        item = db.get_media(s.uuid) if s.uuid else None
+        if item:
+            own = (item["uuid"], "show:" + db.series_folder(item), f"set:{item['collection_id']}")
+            i = next((i for i, k in enumerate(self._order) if k in own), None)
+            if i is not None:
+                after = []
+                if self._order[i].startswith("set:"):             # the rest of the box set first
+                    films = db.films_in_set(item["collection_id"])
+                    after = films[next((n for n, f in enumerate(films) if f["uuid"] == item["uuid"]), len(films)) + 1:]
+                for f in after:
+                    if os.path.isfile(f["file_path"]):
+                        return f["file_path"], f["title"]
+                for key in self._order[i + 1:]:
+                    f = self.dashboard._target(key)
+                    if f and os.path.isfile(f["file_path"]):
+                        return f["file_path"], f["title"]
+                return None
+        folder, name = os.path.split(s.path)
+        try:
+            names = sorted((n for n in os.listdir(folder) if n.lower().endswith(setup.EXTENSIONS)), key=db._natural)
+        except OSError:
+            return None
+        nxt = names[names.index(name) + 1:][:1] if name in names else []
+        return (os.path.join(folder, nxt[0]), Path(nxt[0]).stem) if nxt else None
 
     def on_progress(self, session, pos, dur, completed, watched):
         if session.uuid:
@@ -459,7 +512,7 @@ class App:
         from watcher import is_video
         try:
             arg = (arg or "").strip().strip('"')
-            if arg and arg != SHOW and os.path.isfile(arg) and is_video(arg):  # only ever play real video files
+            if arg and arg != SHOW and os.path.isfile(arg) and (is_video(arg) or arg.lower().endswith(setup.EXTENSIONS)):  # only ever play real video files
                 if self.ready and not self.dashboard.locked:
                     self.engine.player_only = self.player_only
                     self.play(arg)                        # just the player: the library is not brought forward
@@ -624,7 +677,7 @@ def main() -> int:
     app.qml_context = ctx
     for name, obj in (("Backend", app.dashboard), ("Library", app.library),
                       ("SearchResults", app.dashboard.search_model),
-                      ("Tabs", app.tabs), ("Onboarding", app.wizard), ("Player", app.engine)):
+                      ("Tabs", app.tabs), ("Queue", app.queue), ("Onboarding", app.wizard), ("Player", app.engine)):
         ctx.setContextProperty(name, obj)
     if window:
         window.setProperty("booted", True)               # builds the dashboard (or the first-start setup)

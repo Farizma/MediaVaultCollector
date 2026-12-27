@@ -1,5 +1,5 @@
 // Line icons for the player bar, drawn on a canvas so they stay crisp at any size (no GPU needed).
-// kinds: airplay, pip, snapshot, back, forward, panel, blackout, fullscreen, windowed, vr; top bar: search, plus, insights, gear
+// kinds: airplay, pip, snapshot, back, forward, next, queue, panel, blackout, fullscreen, windowed, vr; top bar: search, plus, insights, gear
 import QtQuick
 
 Canvas {
@@ -52,14 +52,21 @@ Canvas {
             ctx.lineTo(6, 16); ctx.arcTo(5, 16, 5, 15, 1); ctx.lineTo(5, 9); ctx.arcTo(5, 8, 6, 8, 1)
             ctx.stroke()
             ctx.beginPath(); ctx.arc(11, 12, 2.3, 0, Math.PI * 2); ctx.stroke()
-        } else if (kind === "back" || kind === "forward") {   // open arc (gap at the upper left), arrowhead on top, "10s" inside
+        } else if (kind === "back" || kind === "forward") {   // open arc (gap at the upper left), arrowhead on top, "10" inside
             ctx.save()
             if (kind === "forward") { ctx.translate(22, 0); ctx.scale(-1, 1) }
             ctx.beginPath(); ctx.arc(11, 12, 8.5, -Math.PI / 2, Math.PI * 13 / 12, false); ctx.stroke()
             ctx.beginPath(); ctx.moveTo(7.6, 3.5); ctx.lineTo(11.6, 0.9); ctx.lineTo(11.6, 6.1); ctx.closePath(); ctx.fill()
             ctx.restore()
-            ctx.font = "bold 6.6px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"
-            ctx.fillText("10s", 11.2, 12.6)
+            ctx.font = "bold 8.6px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"
+            ctx.fillText("10", 11, 12.6)
+        } else if (kind === "next") {                   // play up to a bar
+            ctx.beginPath(); ctx.moveTo(5, 4.5); ctx.lineTo(15, 11); ctx.lineTo(5, 17.5); ctx.closePath(); ctx.fill(); ctx.stroke()
+            ctx.lineWidth = 2.2
+            ctx.beginPath(); ctx.moveTo(18, 4.5); ctx.lineTo(18, 17.5); ctx.stroke()
+        } else if (kind === "queue") {                  // a list whose first line is playing
+            ctx.beginPath(); ctx.moveTo(3, 3); ctx.lineTo(9, 6.5); ctx.lineTo(3, 10); ctx.closePath(); ctx.fill()
+            for (const [x, y] of [[12.5, 6.5], [3, 13], [3, 18]]) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(19, y); ctx.stroke() }
         } else if (kind === "blackout") {               // a monitor, its screen gone dark: a crescent moon on it
             rrect(ctx, 2.5, 3, 17, 12, 2); ctx.stroke()
             ctx.beginPath(); ctx.moveTo(11, 15); ctx.lineTo(11, 18.2); ctx.moveTo(7.5, 18.8); ctx.lineTo(14.5, 18.8); ctx.stroke()

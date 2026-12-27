@@ -273,8 +273,6 @@ class SubtitleTests(Library):
         p.with_name("C.en.srt").write_text("x")
         self.assertEqual({x["uuid"] for x in search.run({"subtitles": "with", "tabs": [self.did]})}, {a, c})
         self.assertEqual({x["uuid"] for x in search.run({"subtitles": "without", "tabs": [self.did]})}, {b})
-        self.assertIn(n, [r["uuid"] for r in db.unread_files()])
-        self.assertNotIn(b, [r["uuid"] for r in db.unread_files()])
 
     def test_clean_up_knows_a_second_download(self):
         self.assertIn("Heat (1995)", {o for o, _ in cleanup._owners("Heat (1995).en.2.srt")})

@@ -160,7 +160,7 @@ class FileTagTests(unittest.TestCase):
     def test_only_what_makes_a_tag_is_taken_from_a_file(self):
         from utils.media_probe import MAX_TAGS, embedded_tags
         got = embedded_tags({"GENRE": "Travel, Nature;travel", "Artist": "Smith, John", "keywords": "https://x.example, 123, sea",
-                             "title": "A title", "comment": "Hello there", "encoder": "Lavf", "studio": "Unknown"})
+                             "title": "A title", "encoder": "Lavf", "studio": "Unknown"})
         self.assertEqual(got, ["Travel", "Nature", "sea", "Smith, John"])
         self.assertEqual(embedded_tags(None), [])
         self.assertEqual(len(embedded_tags({"genre": ",".join(f"Kind {i}" for i in range(50))})), MAX_TAGS)
@@ -189,12 +189,11 @@ class FileTagTests(unittest.TestCase):
         db.add_items(rows)
         db.add_tag(rows[0]["uuid"], "Mine")
         player = mock.Mock()
-        with mock.patch.object(watcher, "_headless", return_value=player), mock.patch.object(db, "unread_files", return_value=rows), \
+        with mock.patch.object(watcher, "_headless", return_value=player), mock.patch.object(db, "files_read", return_value=[{**r, "file_tags": None} for r in rows]), \
                 mock.patch.object(watcher.media_probe, "probe", return_value={"file_tags": '{"hdr": "", "tags": ["Sea"], "subs": []}'}) as probe:
             self.assertEqual(watcher.read_file_tags(), 1)                    # the missing file waits for another time
         probe.assert_called_once()
         self.assertEqual({"auto:Sea", "Mine"} - set(db.tags_for(rows[0]["uuid"])), set())
-        self.assertEqual([r["uuid"] for r in db.unread_files() if r["uuid"] in [x["uuid"] for x in rows]], [rows[1]["uuid"]])
 
 
 if __name__ == "__main__":

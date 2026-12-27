@@ -625,12 +625,12 @@ Item {
                         property string value: Backend.setting("at_end") || "close"
                         Text { text: "When a video ends"; color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold }
                         Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 11
-                            text: "For a film, or the last episode. An episode with one after it still goes on to the next." }
+                            text: "The queue plays first, and an episode goes on to the next one. This is for when neither has anything left." }
                         Flow {
                             Layout.fillWidth: true
                             spacing: 6
                             Repeater {
-                                model: [["close", "Close the player"], ["black", "Stay on a black screen"], ["loop", "Play it again (loop)"]]
+                                model: [["close", "Close the player"], ["next", "Play the next video"], ["black", "Stay on a black screen"], ["loop", "Play it again (loop)"]]
                                 GlassButton { small: true; label: modelData[1]; active: atEnd.value === modelData[0]
                                     onClicked: { atEnd.value = modelData[0]; Backend.setSetting("at_end", modelData[0]) } }
                             }
@@ -960,7 +960,7 @@ Item {
                     Toggle {
                         Layout.fillWidth: true
                         text: "Tag titles with the information saved inside the file"
-                        hint: "Genres, keywords, artists or actors, director and studio, when the file has them. Read when a video is added."
+                        hint: "Everything the file has that fits a tag: genres, keywords, people, studio, album, comment and more. Read when a video is added, and again when the file changes."
                         checked: Backend.setting("file_tags") !== "0"
                         onToggled: { Backend.setSetting("file_tags", checked ? "1" : "0"); Backend.applyTagRules() }
                     }
@@ -1460,7 +1460,7 @@ Item {
                     Toggle {
                         Layout.fillWidth: true
                         text: "Offer MediaVault in “Open with”"
-                        hint: ".mp4  .mkv  .avi"
+                        hint: ".mp4  .mkv  .avi  .mov  .m4v  .wmv  .webm  .mpg  .mpeg  .m2v  .ts  .m2ts  .mts  .vob  .flv  .f4v  .3gp  .3g2  .ogv  .asf  .divx  .mxf"
                         checked: Backend.fileTypesOn()       // what Windows has now, not a remembered guess
                         onToggled: Backend.setFileTypes(checked)
                     }

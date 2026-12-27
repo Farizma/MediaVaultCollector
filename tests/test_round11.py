@@ -62,7 +62,9 @@ class PlayFromStartTests(unittest.TestCase):
         db.add_items([{"uuid": uid, "file_path": db.norm(p), "parent_directory_id": None, "title": "Film", "media_type": "movie",
                        "duration": 6000}])
         db.save_progress(uid, 1200, False)
-        app = types.SimpleNamespace(db=db, ready=True, main_window=None, engine=types.SimpleNamespace(play=lambda path: None, screen=None))
+        app = types.SimpleNamespace(db=db, ready=True, main_window=None, engine=types.SimpleNamespace(play=lambda path: None, screen=None),
+                                    queue=types.SimpleNamespace(take=lambda path: None), set_next=lambda s: None,
+                                    dashboard=types.SimpleNamespace(shown_keys=list))
         app.resolve = types.MethodType(main.App.resolve, app)
         self.assertGreater(app.resolve(db.norm(p)).start, 1000)          # normal play resumes
         main.App.play(app, db.norm(p), True)

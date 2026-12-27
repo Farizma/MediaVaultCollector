@@ -159,6 +159,7 @@ Item {
     property bool shelf: false
     // ---- the Search page: the grid shows SearchResults (every tab, films on their own) under your filters
     property bool searchMode: false
+    onSearchModeChanged: Backend.searching(searchMode)     // autoplay goes on through the list on screen
     property string searchLayout: Backend.setting("search_layout") || "grid"
     property var searchSpec: ({})
     property int searchCount: 0
@@ -217,11 +218,44 @@ Item {
     function selClear() { selection = ({}); selAnchor = -1 }
     // a click on a card: the menu (right), the selection (Ctrl, Shift, or while selecting), else what it normally does
     function cardClicked(m, key, idx, item, row, normal) {
+        if (cardDrag.done) return                   // that was a drag to the queue
         if (m.button === Qt.RightButton) { cardMenu.show(key, idx, item, m.x, m.y, row); return }
         if (m.modifiers & Qt.ShiftModifier) { selRange(idx); return }
         if ((m.modifiers & Qt.ControlModifier) || selCount > 0) { selToggle(key, idx); return }
         normal()
     }
+    // ---- dragging a card (or the whole selection) to the queue, which opens for it. area: the card's mouse area
+    QtObject {
+        id: cardDrag
+        property bool active: false
+        property bool done: false                   // the press that just ended was a drag, not a click
+        property bool opened: false                 // the queue opened for this drag: it closes again if nothing is dropped
+        property point from
+        property var keys: []
+        function press(m) { done = false; from = Qt.point(m.x, m.y) }
+        function move(area, m, key, title, art) {
+            if (!(area.pressedButtons & Qt.LeftButton)) return
+            if (!active) {
+                if (Math.abs(m.x - from.x) + Math.abs(m.y - from.y) < 14 || dash.phase !== "") return
+                keys = dash.selection[key] ? dash.selKeys() : [key]
+                cardGhost.title = keys.length > 1 ? keys.length + " titles" : title; cardGhost.thumb = art || ""
+                active = done = true
+                opened = !dash.queueOpen; dash.queueOpen = true
+            }
+            var p = area.mapToItem(dash, m.x, m.y)
+            cardGhost.x = Math.min(p.x - 40, dash.width - cardGhost.width - 8); cardGhost.y = p.y - 30
+            queuePanel.over(dash.mapToItem(queuePanel, p.x, p.y))
+        }
+        function drop(keep) {
+            if (!active) return
+            var at = queuePanel.slot
+            active = false; queuePanel.slot = -1
+            if (at >= 0 && !keep) Backend.queueAdd(keys, at)
+            else if (opened) dash.queueOpen = false
+        }
+    }
+    property bool queueOpen: false
+    function addToQueue(keys) { Backend.queueAdd(keys, -1); queueOpen = true }
     Shortcut { sequences: [StandardKey.SelectAll]; enabled: !dash.overlayOpen && grid.activeFocus
         onActivated: { dash.selAnchor = 0; dash.selRange(grid.count - 1) } }
 
@@ -743,7 +777,12 @@ Item {
                                     color: cwArea.containsMouse ? Theme.black : Theme.text } }
                             MouseArea { id: cwArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                onPressed: (m) => { preventStealing = m.source === Qt.MouseEventNotSynthesized; cardDrag.press(m) }
+                                onPositionChanged: (m) => cardDrag.move(cwArea, m, modelData.key, modelData.title, modelData.poster)
+                                onReleased: cardDrag.drop(false)
+                                onCanceled: cardDrag.drop(true)
                                 onClicked: (m) => {
+                                    if (cardDrag.done) return
                                     var k = modelData.key
                                     if (m.button === Qt.RightButton) { cardMenu.show(k, -1, cw, m.x, m.y, { done: false, fav: false, watch: false }); return }
                                     if (continueRow.resumes) dash.launch(function() { Backend.play(k) }, k)      // this row means "resume"
@@ -1251,6 +1290,10 @@ Item {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onPressed: (m) => { preventStealing = m.source === Qt.MouseEventNotSynthesized; cardDrag.press(m) }
+                        onPositionChanged: (m) => cardDrag.move(spineHit, m, key, title, poster)
+                        onReleased: cardDrag.drop(false)
+                        onCanceled: cardDrag.drop(true)
                         // the box flies out spine-first and turns to show its cover
                         function openSpine() { detail.open(key, cell.mapToItem(detail, spineItem.x, spineItem.y, spineItem.width, spineItem.height), "spine") }
                         onClicked: (m) => dash.cardClicked(m, key, index, spineHit, cell.rowInfo(), openSpine)
@@ -1272,9 +1315,14 @@ Item {
                     enabled: !dash.launchKey
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: Qt.PointingHandCursor
+                    onPressed: (m) => { preventStealing = m.source === Qt.MouseEventNotSynthesized; cardDrag.press(m) }     // a finger still scrolls
+                    onReleased: cardDrag.drop(false)
+                    onCanceled: cardDrag.drop(true)
                     function openBox() { detail.open(key, cell.mapToItem(detail, box.x, box.y, box.width, box.height), "card") }
                     onEntered: if (!grid.scrolling) { cell.pointerIn = true; linger.restart() }
                     onPositionChanged: (m) => {
+                        cardDrag.move(hit, m, key, title, dash.landscape && thumb ? thumb : poster)
+                        if (cardDrag.active) { linger.stop(); return }
                         if (grid.scrolling) return
                         if (!cell.pointerIn) { cell.pointerIn = true; linger.restart() }      // the page stopped under the pointer
                         dash.keyNav = false
@@ -1477,6 +1525,9 @@ Item {
                     GlassButton { id: searchBtn; tip: "Search everything (Ctrl+K)"; small: true; label: "Search"; iconKind: "search"; active: dash.searchMode || spotlight.visible
                         onClicked: spotlight.open() }
                     GlassButton { id: addFolderBtn; tip: "Add a folder; it becomes a tab"; small: true; label: "Add folder"; iconKind: "plus"; onClicked: Backend.pickFolder() }
+                    GlassButton { id: queueBtn; tip: "What plays next. Drag videos into it"; small: true; label: "Queue"; iconKind: "queue"; active: dash.queueOpen
+                        onClicked: dash.queueOpen = !dash.queueOpen
+                        Badge { count: Queue.count; color: Theme.blue; anchors { right: parent.right; top: parent.top; rightMargin: -5; topMargin: -5 } } }
                     GlassButton { id: insightsBtn; tip: "Watch time and favourite genres"; small: true; label: "Insights"; iconKind: "insights"; glyphColor: Theme.blue
                         active: insightsSheet.shown > 0.5; onClicked: insightsSheet.open(insightsBtn) }
                     GlassButton { tip: Backend.updateCount > 0 ? (Backend.updateCount === 1 ? "1 update is waiting (About)" : Backend.updateCount + " updates are waiting (About)")
@@ -1488,6 +1539,25 @@ Item {
             }
         }
     }
+
+    // ---- the queue, over the right of the page and under every window
+    QueuePanel {
+        id: queuePanel
+        property real shown: dash.queueOpen ? 1 : 0
+        Behavior on shown { NumberAnimation { duration: 280 * Theme.motion; easing.type: Easing.OutCubic } }
+        visible: shown > 0
+        width: Math.min(340, parent.width - 32)
+        x: parent.width - (width + 16) * shown
+        y: topBar.height + 14
+        height: parent.height - y - 18 - (dash.selCount > 0 ? 66 : 0)
+        Behavior on height { NumberAnimation { duration: 200 * Theme.motion; easing.type: Easing.OutCubic } }
+        canPlay: Player.state.active !== true && dash.phase === ""
+        emptyText: "Drag videos here from the library or File Explorer, or right-click one and choose Add to queue."
+        onHideAsked: dash.queueOpen = false
+        onPlayAsked: (i) => { if (Player.state.active === true) Backend.playQueue(i); else dash.launch(function() { Backend.playQueue(i) }, "") }
+    }
+    QueueRow { id: cardGhost; visible: cardDrag.active; z: 96; width: 280; height: 60; lifted: true; opacity: 0.96
+        meta: queuePanel.slot >= 0 ? "Let go to add" : "Drag to the queue" }
 
     // ---- overlays
     DetailView { id: detail; anchors.fill: parent; onSearchAsked: (kind, value) => { var s = {}; s[kind] = [value]; detail.close(); dash.openSearch(s) }
@@ -1663,7 +1733,8 @@ Item {
                 model: [
                     { t: "Play", show: !cardMenu.many, f: function() { dash.playCard(cardMenu.key) } },
                     { t: "View More", show: !cardMenu.many, f: function() { detail.open(cardMenu.key, cardMenu.from, "button") } },
-                    { line: true, show: !cardMenu.many },
+                    { t: "Add to queue", show: true, f: function() { dash.addToQueue(cardMenu.keys) } },
+                    { line: true, show: true },
                     { t: cardMenu.row.done && !cardMenu.many ? "Mark unwatched" : "Mark watched", show: Backend.trackWatched,
                       f: function() { Backend.setWatched(cardMenu.keys, !(cardMenu.row.done && !cardMenu.many)) } },
                     { t: "Mark unwatched", show: cardMenu.many && Backend.trackWatched, f: function() { Backend.setWatched(cardMenu.keys, false) } },
@@ -1760,8 +1831,10 @@ Item {
         Row {
             id: selRow
             anchors.centerIn: parent
+            scale: Math.min(1, (selBar.width - 20) / Math.max(1, implicitWidth))     // a narrow window: all of it, a little smaller
             spacing: 8
             Text { anchors.verticalCenter: parent.verticalCenter; text: dash.selCount + " selected"; color: Theme.text; font.pixelSize: 13; font.weight: Font.Bold; rightPadding: 4 }
+            Springy { want: selBar.want; inOrder: 0; drop: 18; small: true; iconKind: "queue"; label: dash.width < 1400 ? "" : "Queue"; tip: "Add to the queue"; onClicked: { dash.addToQueue(dash.selKeys()); dash.selClear() } }
             Springy { want: selBar.want; inOrder: 1; drop: 18; small: true; label: "Watched"; onClicked: Backend.setWatched(dash.selKeys(), true) }
             Springy { want: selBar.want; inOrder: 2; drop: 18; small: true; label: "Unwatched"; onClicked: Backend.setWatched(dash.selKeys(), false) }
             Springy { want: selBar.want; inOrder: 3; drop: 18; small: true; label: dash.selFav ? "\u2665" : "\u2661"; active: dash.selFav; labelColor: dash.selFav ? Theme.red : Theme.text

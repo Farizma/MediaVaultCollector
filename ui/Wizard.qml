@@ -136,7 +136,7 @@ Rectangle {
 
                 Text { text: "POSTERS AND SYNOPSES (OPTIONAL)"; color: Theme.faint; font.family: Theme.mono; font.pixelSize: 11; Layout.topMargin: 6 }
                 Field { id: tmdb; Layout.fillWidth: true; placeholderText: "TMDB API key"; echoMode: TextInput.Password }
-                Toggle { id: associate; Layout.fillWidth: true; Layout.topMargin: 4; checked: true; text: "Offer MediaVault in “Open with”"; hint: "For .mp4, .mkv and .avi files" }
+                Toggle { id: associate; Layout.fillWidth: true; Layout.topMargin: 4; checked: true; text: "Offer MediaVault in “Open with”"; hint: "For .mp4, .mkv, .mov, .ts and 18 more video types" }
 
             }
         }

@@ -36,7 +36,9 @@ from typing import Callable
 PACKAGES = [("PySide6", "PySide6", "6.5"), ("mpv", "python-mpv", None), ("vlc", "python-vlc", None),
             ("watchdog", "watchdog", None), ("PIL", "pillow", None), ("py7zr", "py7zr", None)]  # py7zr is only the last-resort unpacker; tar.exe / 7-Zip come first
 REQUIRED = {mod: dist for mod, dist, _ in PACKAGES}
-EXTENSIONS = (".mp4", ".mkv", ".avi")
+# what Windows offers MediaVault for in "Open with" (installer.iss cleans up the same list)
+EXTENSIONS = (".mp4", ".mkv", ".avi", ".mov", ".m4v", ".wmv", ".webm", ".mpg", ".mpeg", ".m2v", ".ts", ".m2ts", ".mts", ".vob",
+              ".flv", ".f4v", ".3gp", ".3g2", ".ogv", ".asf", ".divx", ".mxf")
 PROG_ID = "MediaVault.Video"
 UA = {"User-Agent": "MediaVault/1.0"}
 MPV_RELEASES = "https://api.github.com/repos/zhongfly/mpv-winbuild/releases/latest"
@@ -754,9 +756,19 @@ def refresh_file_types() -> bool:
     cmd = file_types_command()
     if cmd is None:
         return False
-    if cmd != _open_command():
+    if cmd != _open_command() or not all(_offered(ext) for ext in EXTENSIONS):      # moved, or this version opens more types
         register_file_types()
     return True
+
+
+def _offered(ext: str) -> bool:
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{ext}\OpenWithProgids") as k:
+            winreg.QueryValueEx(k, PROG_ID)
+        return True
+    except OSError:
+        return False
 
 
 def unregister_file_types(extensions=EXTENSIONS) -> None:

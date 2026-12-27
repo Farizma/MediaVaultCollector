@@ -290,10 +290,11 @@ def retitle_dated() -> int:
     return changed
 
 
-def read_file_tags(wait=lambda: None, stopped=lambda: False) -> int:
-    """Titles added before subtitles were read: read the HDR kind, the tags and the subtitle tracks saved inside each file, once. In the background, newest
-    first; wait() holds it while something plays. Files on a drive that is not there are read another time."""
-    todo = [r for r in db.unread_files() if os.path.isfile(r["file_path"])]
+def read_file_tags(wait=lambda: None, stopped=lambda: False, only=None, directory=None) -> int:
+    """Read the HDR kind, the tags and the subtitle tracks saved inside each file that was not read yet, or that changed
+    since (you edited its details in Windows). In the background, newest first; wait() holds it while something plays.
+    Files on a drive that is not there are read another time. only: just these paths (in this directory)."""
+    todo = [r for r in db.files_read() if (only is None or r["file_path"] in only) and media_probe.unread(r["file_path"], r["file_tags"])]
     hp = _headless() if todo else None
     if not hp:
         return 0
@@ -305,14 +306,14 @@ def read_file_tags(wait=lambda: None, stopped=lambda: False) -> int:
                 if stopped():
                     break
                 t.step(detail=Path(r["file_path"]).name)
-                done.append((media_probe.probe(r["file_path"], hp)["file_tags"] or '{"subs": null}', r["uuid"]))   # null: unreadable, not asked again
+                done.append((media_probe.probe(r["file_path"], hp)["file_tags"] or media_probe.unreadable(r["file_path"]), r["uuid"]))
                 if len(done) % 25 == 0:
                     db.set_file_tags(done[-25:])
     finally:
         hp.close()
         db.set_file_tags(done)
     if done and not stopped():
-        tagrules.retag_all()
+        tagrules.retag_all([directory] if directory else None)
     return len(done)
 
 
@@ -720,6 +721,7 @@ class Watcher:
                     for folder in q["scan"]:
                         paths.update(scan_paths(folder))
                     index_paths(directory, paths)
+                    read_file_tags(only={db.norm(p) for p in q["add"]}, directory=directory)       # its details were edited
                     if q["nfos"] and read_nfos(directory, q["nfos"]):
                         changed.add(dir_id)
                     changed.add(dir_id)

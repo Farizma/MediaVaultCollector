@@ -87,6 +87,7 @@ class Session:
     start: float = 0.0
     next_path: str | None = None
     next_title: str = ""
+    next_kind: str = "episode"       # or "queue", "video" (autoplay): how long Up Next shows, and what it says
     intro: tuple[float, float] | None = None
     credits: float | None = None     # the credits start this many seconds before the end
     credits_key: str = ""            # where a credits mark is stored: the series folder, or the file
@@ -202,6 +203,7 @@ class MpvCore:
     def load(self, path, start, vf):
         self.p.vf = vf or (self._vf if self.level == 3 else "")  # d3d11vpp cannot sit behind software filters
         self.p.play(str(path))
+        self.p.pause = False                     # keep_open pauses at the end of a file: the next one must not start paused
         self._seek_to = start or None
 
     def ready(self):  # resume seek: applied once the file reports a duration
@@ -584,7 +586,7 @@ class PlayerEngine(QObject):
         self.hdr = {"mode": "tonemap", "peak": 0, "scene": True}   # restored from settings by the app
         self.start_full = True      # a video opens full screen (Settings > Playback can open it in a window)
         self.window_size = ""       # "1280x720" (screen pixels) for the window; "" = where and how big it was last
-        self.at_end = "close"       # a video with nothing after it: close, black (stay on a black screen), loop
+        self.at_end = "close"       # a video with nothing after it: close, next (the app finds one), black (stay on a black screen), loop
         self._ended = False         # this one reached its end and was kept open (black)
         self.player_only = False    # opened from Windows with the library hidden: closing ends MediaVault
         self.auto_credits = True    # series: the next-episode countdown starts where the credits start
@@ -617,6 +619,7 @@ class PlayerEngine(QObject):
         self._vr_view = "left"
         self._vr_look = [0.0, 0.0, vr_detector.DEFAULT_FOV]     # yaw, pitch, horizontal field of view (degrees)
         self._hud_rebuilds = 0
+        self._count_of = COUNTDOWN
         self._snap = None
         self._snap_kind = ""
         self._snap_id = 0
@@ -635,7 +638,7 @@ class PlayerEngine(QObject):
 
     def _reset_file_state(self):
         self._ended = False
-        self._go_next = False
+        self._go_next = self._counting = False
         self._subs_for = None
         self._sub_last = 0          # the subtitles the CC button switches back on
         self._mark_start = None
@@ -858,12 +861,14 @@ class PlayerEngine(QObject):
             credit_count = COUNTDOWN - (now - self._credits_at)
             if credit_count <= 0:
                 self._go_next = True
-        end_count = left if (dur > 2 * COUNTDOWN and 0 < left <= COUNTDOWN) else None
-        counting = bool(s.next_path and (credit_count is not None or end_count is not None))
+        lead = self._lead(s, dur)
+        end_count = left if 0 < left <= lead else None
+        counting = self._counting = bool(s.next_path and (credit_count is not None or end_count is not None))
         remaining = min(x for x in (credit_count, end_count) if x is not None) if counting else 0
         self._in_credits = in_credits
         self._animate_shrink(1.0 if counting else 0.0)
-        if state == "eof" and not s.next_path and self.at_end in ("black", "loop"):
+        if state == "eof" and not (self._go_next and s.next_path) and (
+                self._ended or (not s.next_path and self.at_end in ("black", "loop"))):
             if not self._ended:                          # once, as it reaches the end
                 self._save(done=True)
                 if self.at_end == "loop":
@@ -884,7 +889,16 @@ class PlayerEngine(QObject):
         self._go_next = False
         if now - self._last_save >= 5:
             self._save()
+        self._count_of = COUNTDOWN if credit_count is not None and credit_count == remaining else max(1, lead)
         self._publish(pos, dur, playing, int(max(0, remaining)) + 1 if counting else 0)
+
+    @staticmethod
+    def _lead(s, dur) -> float:
+        """How many seconds before the end Up Next shows: a few for the queue and autoplay (less for a short clip),
+        longer for an episode, which ends on its credits."""
+        if s.next_kind == "episode":
+            return COUNTDOWN if dur > 2 * COUNTDOWN else 0
+        return min(8, dur / 3)
 
     def _animate_shrink(self, target):
         if target != self._shrink_to:
@@ -965,7 +979,8 @@ class PlayerEngine(QObject):
             "fullscreen": self.fullscreen, "hdr": self._hdr_kind(), "hdrMode": self.hdr["mode"],
             "hdrPeak": self.hdr["peak"], "hdrScene": self.hdr["scene"], "hdrOk": c.name == "mpv",
             "creditsActive": bool(self._in_credits and not s.next_path), "hasCredits": bool(s.credits),
-            "introActive": intro, "autoplayLeft": countdown, "nextTitle": s.next_title,
+            "introActive": intro, "autoplayLeft": countdown, "autoplayOf": self._count_of, "nextTitle": s.next_title,
+            "nextKind": s.next_kind,
             "shrink": self._shrunk, "vr": self._vr is not None and c.name == "mpv", "vrView": self._vr_view,
             "vrLook": self._vr_view == "look" and self._vr is not None and c.name == "mpv",
             "vrLabel": vr_detector.label(self._vr), "vrViews": list(vr_detector.views(self._vr)),
@@ -1188,7 +1203,7 @@ class PlayerEngine(QObject):
     @Slot()
     def nextNow(self):
         s = self.session
-        if s and s.next_path and (0 < self._dur - self._pos <= COUNTDOWN or self._credits_at is not None):
+        if s and s.next_path and self._counting:
             self._go_next = True
 
     @Slot()
@@ -1222,7 +1237,7 @@ class PlayerEngine(QObject):
         self._credits_at = time.monotonic()
         if self.on_mark_credits:
             self.on_mark_credits(s, s.credits)
-        self._say("Credits marked" + (" for this series" if s.next_path else ""))
+        self._say("Credits marked" + (" for this series" if s.next_path and s.next_kind == "episode" else ""))
 
     @Slot()
     def finishNow(self):

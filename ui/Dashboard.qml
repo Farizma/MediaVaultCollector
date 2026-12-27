@@ -166,10 +166,10 @@ Item {
         Backend.searchLayout(searchLayout === "shelf", searchLayout === "landscape")
         Backend.runSearch(searchSpec)
         swapGrid(true)
-        grid.userScrolled = false; grid.positionViewAtBeginning()
+        grid.userScrolled = false; grid.toTop()
     }
     function editSearch(spec) { searchSpec = spec; searchRun.restart() }
-    function exitSearch() { swapGrid(false); selClear(); grid.userScrolled = false; grid.positionViewAtBeginning() }
+    function exitSearch() { swapGrid(false); selClear(); grid.userScrolled = false; grid.toTop() }
     function setSearchLayout(v) {
         if (v === searchLayout) return
         dash.stagger = true; staggerOff.restart()
@@ -222,7 +222,7 @@ Item {
         dash.selClear()
         dash.stagger = true; staggerOff.restart()
         dash.currentTab = id; dash.currentTabName = name
-        Backend.selectTab(id); grid.keptY = -1; grid.userScrolled = false; grid.positionViewAtBeginning()
+        Backend.selectTab(id); grid.keptY = -1; grid.userScrolled = false; grid.toTop()
         if (keyNav) grid.currentIndex = 0
     }
     function stepTab(by) {
@@ -248,13 +248,26 @@ Item {
     Keys.onPressed: (e) => pageKey(e)
     // a folder-cards tab (Artists): its cards first; a card opens that folder's videos
     readonly property bool folderHome: Backend.folderMode && Backend.subtab === ""
-    property int folderCardW: Math.max(110, Math.min(420, Number(Backend.setting("folder_card_size")) || 260))
+    // folder cards: a size is a number of columns, and the cards fill the page exactly, so every gap is the same.
+    // What is remembered is the width you chose, so another window size gets the columns closest to it.
+    readonly property int folderGap: 20
+    property real folderCardWish: Math.max(110, Math.min(420, Number(Backend.setting("folder_card_size")) || 260))
+    readonly property int folderColsMin: Math.max(1, Math.ceil((grid.span + folderGap) / (420 + folderGap)))
+    readonly property int folderColsMax: Math.max(folderColsMin, Math.floor((grid.span + folderGap) / (130 + folderGap)))
+    readonly property int folderCols: Math.max(folderColsMin, Math.min(folderColsMax, Math.round((grid.span + folderGap) / (folderCardWish + folderGap))))
+    readonly property int folderCardW: Math.floor((grid.span - (folderCols - 1) * folderGap) / folderCols)
+    function setFolderCols(n) {
+        if (n === folderCols) return
+        grid.holdStill(function() { folderCardWish = (grid.span + folderGap) / n - folderGap })
+        Backend.setSetting("folder_card_size", String(Math.round(folderCardWish)))
+    }
+    property var folderGrid: null
     function subName(rel) { return rel === "*" ? "All videos" : rel === "~" ? "Unsorted" : rel }
     function openFolder(rel) {
         dash.selClear(); dash.stagger = true; staggerOff.restart()
-        Backend.selectSubtab(rel); grid.keptY = -1; grid.userScrolled = false; grid.positionViewAtBeginning()
+        Backend.selectSubtab(rel); grid.keptY = -1; grid.userScrolled = false; grid.toTop()
     }
-    function setShelf(on) { shelf = on; stagger = true; staggerOff.restart(); grid.keptY = -1; Backend.setShelf(on); grid.keptY = -1; grid.userScrolled = false; grid.positionViewAtBeginning() }
+    function setShelf(on) { shelf = on; stagger = true; staggerOff.restart(); grid.keptY = -1; Backend.setShelf(on); grid.keptY = -1; grid.userScrolled = false; grid.toTop() }
     Timer { id: searchDebounce; interval: 160; onTriggered: dash.applyView() }
     Timer { id: searchRun; interval: 60; onTriggered: Backend.runSearch(dash.searchSpec) }
     Connections { target: Backend; function onSearchCountChanged(n) { dash.searchCount = n } }
@@ -409,6 +422,24 @@ Item {
                 keptY = -1
             }
 
+            // the top of the page. Qt's own way there ends at the header's bottom when the list is empty (folder cards).
+            function toTop() { heldY = 0; if (count > 0) positionViewAtBeginning(); else { forceLayout(); contentY = originY } }
+            // change something in the header without the page moving under the pointer. The list measures from the
+            // header's bottom edge, so a header that grows or shrinks would push the page up or down.
+            property real heldY: 0                      // the page may stay this far down although it got shorter
+            property bool holding: false
+            onContentYChanged: if (!holding && heldY > 0) heldY = Math.max(0, Math.min(heldY, contentY - originY))
+            function holdStill(change) {
+                var y = contentY - originY
+                holding = true
+                heldY = y
+                change()
+                for (var p = dash.folderGrid; p && p !== contentItem; p = p.parent) if (p.forceLayout) p.forceLayout()
+                forceLayout()
+                contentY = originY + y
+                holding = false
+            }
+
             header: Column {
                 width: grid.width
                 leftPadding: grid.gap / 2
@@ -417,7 +448,7 @@ Item {
                 spacing: 24
                 // the billboard and insights size themselves after the first layout; keep the page at its top
                 // until the person scrolls, otherwise the grid holds its first row still and the header slides up
-                onHeightChanged: if (!grid.userScrolled) Qt.callLater(grid.positionViewAtBeginning)
+                onHeightChanged: if (!grid.userScrolled && !grid.holding) Qt.callLater(grid.toTop)
 
                 // ---- the Search page: your search and filters instead of the banner and the tab's rows
                 SearchPanel {
@@ -811,10 +842,18 @@ Item {
                                     id: folderSize
                                     width: 140
                                     anchors.verticalCenter: parent.verticalCenter
-                                    from: 110; to: 420; stepSize: 10
-                                    value: dash.folderCardW
-                                    onMoved: dash.folderCardW = value
-                                    onPressedChanged: if (!pressed) Backend.setSetting("folder_card_size", String(Math.round(value)))
+                                    // one stop per number of columns: fewest (biggest cards) on the right
+                                    from: 0; to: Math.max(1, dash.folderColsMax - dash.folderColsMin); stepSize: 1
+                                    snapMode: Slider.SnapAlways
+                                    enabled: dash.folderColsMax > dash.folderColsMin
+                                    value: dash.folderColsMax - dash.folderCols
+                                    onMoved: dash.setFolderCols(dash.folderColsMax - Math.round(value))
+                                    Repeater {                  // its stops
+                                        model: folderSize.to + 1
+                                        Rectangle { width: 2; height: 4; radius: 1; color: "#66FFFFFF"; y: folderSize.height - 1
+                                            x: folderSize.leftPadding + folderSize.handle.width / 2 - 1
+                                               + index * (folderSize.availableWidth - folderSize.handle.width) / folderSize.to }
+                                    }
                                 }
                                 Rectangle { width: 16; height: 16; radius: 3; color: "transparent"; border.color: "#99FFFFFF"; anchors.verticalCenter: parent.verticalCenter }
                             }
@@ -904,10 +943,9 @@ Item {
                             id: folderGrid
                             visible: dash.folderHome
                             width: parent.width
-                            // as many columns as fit, their outer edges in line with the page
-                            columns: Math.max(1, Math.floor((width + 20) / (dash.folderCardW + 20)))
-                            columnSpacing: columns > 1 ? Math.floor((width - columns * dash.folderCardW) / (columns - 1)) : 0
-                            rowSpacing: 22
+                            Component.onCompleted: dash.folderGrid = folderGrid
+                            columns: dash.folderCols
+                            spacing: dash.folderGap
                             readonly property var shownCards: (Backend.folderCards || []).filter(function(c) {
                                 return dash.query === "" || c.kind !== "folder" || c.name.toLowerCase().indexOf(dash.query.toLowerCase()) >= 0 })
                             readonly property int shown: shownCards.filter(function(c) { return c.kind === "folder" }).length
@@ -935,7 +973,8 @@ Item {
 
             footer: Item {
                 width: grid.width
-                height: grid.count === 0 && !dash.folderHome ? 300 : 40
+                height: dash.folderHome ? Math.max(40, grid.heldY + grid.height - (grid.headerItem ? grid.headerItem.height : 0))
+                                        : grid.count === 0 ? 300 : 40
                 Column {
                     visible: grid.count === 0 && !dash.folderHome
                     anchors.centerIn: parent
@@ -1563,7 +1602,7 @@ Item {
             if (tab === -1 && dash.currentTab === -1) return
             dash.stagger = true; staggerOff.restart()
             dash.currentTab = tab; dash.currentTabName = tab < 0 ? "All" : Backend.tabName(tab)
-            Backend.selectTab(tab); grid.keptY = -1; grid.userScrolled = false; grid.positionViewAtBeginning()
+            Backend.selectTab(tab); grid.keptY = -1; grid.userScrolled = false; grid.toTop()
         }
     }
 

@@ -29,7 +29,7 @@ _Nothing decided yet._
 
 | Version | What came in |
 |---|---|
-| 2.2.1 | Edit or replace a folder's picture from its menu; dropdowns and tag suggestions open away from the nearest edge of the window |
+| 2.2.1 | Edit or replace a folder's picture from its menu, with one to six slices in any order; folder card sizes in steps with equal gaps; dropdowns and tag suggestions open away from the nearest edge of the window |
 | 2.2.0 | Backup & Move: complete backups, and libraries that move to a new drive or computer with everything attached |
 | 2.1.1 | Landscape thumbnails are made by themselves for every title |
 | 2.1.0 | Subtitle results show their source, downloads and rating, with a progress bar while one downloads |

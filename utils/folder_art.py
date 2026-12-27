@@ -1,4 +1,4 @@
-"""A generated folder picture: up to four vertical slices of the folder's thumbnails, side by side, with the name on a
+"""A generated folder picture: up to six vertical slices of the folder's thumbnails, side by side, with the name on a
 slanted white tag bottom right. 16:9, like the folder cards. ui/FolderArt.qml previews the same geometry.
 
 How it was made (the name, and each slice's picture and place) is written inside the picture itself, so it can be edited
@@ -12,7 +12,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps, ImageStat
 from utils.picture import pillow_image
 
 W, H = 1280, 720
-SLICES = 4
+SLICES = 6                                       # at most; four to start with
 # the name tag, in picture pixels (FolderArt.qml uses the same numbers)
 TAG_H, TAG_PAD, TAG_SLANT, TAG_FONT = 130, 36, 72, 80
 TAG_FILL, TAG_INK = (255, 255, 255, 235), (22, 22, 24, 255)
@@ -159,7 +159,7 @@ def recover(path, thumbs: list[Path], only: list[int] | None = None, count: int 
         return pic.crop((x0, 0, x1, pic.height)).resize((max(1, round((x1 - x0) * h / pic.height)), h), Image.Resampling.BILINEAR)
 
     best, best_found = [], -1.0
-    for of in ([count] if count else range(SLICES, 0, -1)):
+    for of in ([count] if count else range(4, 0, -1)):        # before 2.2.1 there were four at most
         out = []
         for n in range(of):
             if (only is not None and n not in only) or not small:

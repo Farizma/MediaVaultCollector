@@ -8,6 +8,11 @@ or download `MediaVault_v2.2.1_setup.exe` below.
   made it: the same thumbnails, where you dragged them, and its title. Pictures made before this version can be edited
   too: MediaVault finds which thumbnails they came from.
 - **Replace a folder's picture** from the same menu, with a file of yours or a newly generated one, without removing it first.
+- **Picture generator: choose the order and the number of slices.** Under each slice are two arrows to move it left or right, and
+  a grip to drag it over the others. Use one to six slices with − and +. The window is now only as high as what is in it.
+- **Folder card sizes in steps.** Each stop on the slider is one more or one fewer card per row. The cards fill the page, so the
+  gaps are the same at every size.
+- **Fixed: the page moved while you changed the size** of folder cards, and a tab of folder cards could open scrolled down.
 - **Dropdowns open away from the nearest edge:** upwards in the lower half of the window, downwards in the upper half.
   This goes for every dropdown in the library, View More, Settings, the Search page and the player.
 - **Fixed: tag suggestions ran off the bottom of the window** when adding a tag to several selected titles. They open

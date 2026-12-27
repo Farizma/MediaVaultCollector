@@ -65,6 +65,13 @@ def photo(path, seed, size=(960, 540)):
     return Path(path)
 
 
+class FolderPageTests(unittest.TestCase):
+    def test_going_to_the_top_works_on_an_empty_list(self):
+        """Qt's positionViewAtBeginning stops at the header's bottom when the list is empty: only toTop() may call it."""
+        qml = (ROOT / "ui" / "Dashboard.qml").read_text(encoding="utf-8")
+        self.assertEqual(len(re.findall(r"positionViewAtBeginning\(", qml)), 1)
+
+
 class EditPictureTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
@@ -111,6 +118,13 @@ class EditPictureTests(unittest.TestCase):
         name, got = Dashboard._made_from("Ann", self.dest, str(self.root), self.thumbs)
         self.assertEqual(name, "")
         self.same(got, two)
+
+    def test_six_slices(self):
+        from ui.dashboard import Dashboard
+        from utils import folder_art
+        six = [(self.thumbs[n], 0.5, 0.5) for n in (5, 4, 3, 2, 1, 0)]
+        self.assertEqual(folder_art.make("", six, self.dest, str(self.root)), 6)
+        self.same(Dashboard._made_from("Ann", self.dest, str(self.root), self.thumbs)[1], six)
 
     def test_a_thumbnail_that_moved_or_went(self):
         from ui.dashboard import Dashboard

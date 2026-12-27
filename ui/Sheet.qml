@@ -11,6 +11,7 @@ Item {
     property string sub: ""
     property int maxWidth: 820
     property int maxHeight: 760
+    property bool hugs: false                   // as high as its content (up to maxHeight), no empty room at the bottom
     property bool scrolls: true                 // false: the content fills the panel and handles its own scrolling
     // a big window: the window and everything in it drawn bigger (laid out for the window / zoom, then scaled up)
     readonly property real zoom: Math.max(1, Math.min(1.6, Math.min(width / 1600, height / 1000)))
@@ -49,7 +50,7 @@ Item {
         id: panel
         anchors.centerIn: parent
         width: Math.min(root.maxWidth, root.width / root.zoom - 48)
-        height: Math.min(root.maxHeight, root.height / root.zoom - 48)
+        height: Math.min(root.maxHeight, root.height / root.zoom - 48, root.hugs ? head.height + holder.childrenRect.height + 60 : Infinity)     // 60: the margins
         radius: 18
         color: Theme.panel
         border.color: Theme.lineStrong

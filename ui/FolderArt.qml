@@ -1,6 +1,6 @@
-// Make a folder card's picture: four slices of the folder's thumbnails (chosen below the preview), each dragged on its
-// own, and the name on a slanted tag bottom right. The preview uses utils/folder_art.py's geometry (1280 x 720).
-//   FolderArt { id: a }     a.load(rel, name, [{path, url, iw, ih}], {})   (every thumbnail; four are picked at random,
+// Make a folder card's picture: slices of the folder's thumbnails (chosen below the preview), each dragged on its
+// own, put in another order with the controls under it, and the name on a slanted tag bottom right. The preview uses utils/folder_art.py's geometry (1280 x 720).
+//   FolderArt { id: a }     a.load(rel, name, [{path, url, iw, ih}], {})   (every thumbnail; some are picked at random,
 //   or a picture made before as it was: {slices: [{path, fx, fy}, or {} for one that is gone]})
 import QtQuick
 import QtQuick.Controls
@@ -9,18 +9,21 @@ Sheet {
     id: art
     title: editing ? "Edit the picture" : "Generate a picture"
     sub: (gone === 0 ? "" : gone === 1 ? "One thumbnail is no longer there, so another took its place. " : gone + " thumbnails are no longer there, so others took their place. ")
-        + "Click a slice, then a thumbnail below to put it there. Drag a slice to move it."
+        + "Click a slice, then a thumbnail below to put it there. Drag a slice to choose the part that shows."
     property bool editing: false                // a picture made here before, opened as it was
     property int gone: 0                        // its slices whose thumbnail is no longer there
     maxWidth: 720
     maxHeight: 840
+    hugs: true
     property string rel: ""
     property var thumbs: []
+    readonly property int most: Math.min(6, thumbs.length)
+    property int wanted: 4                      // how many slices
     property int current: 0                     // the slice a clicked thumbnail goes into
     property int edits: 0                       // bumped on every change of picks, so the numbers below follow
     ListModel { id: picks }                     // {path, url, iw, ih, fx, fy}, left to right
     function load(folder, name, list, was) {
-        rel = folder; field.text = name; thumbs = list; gone = 0
+        rel = folder; field.text = name; thumbs = list; gone = 0; wanted = 4
         editing = (was.slices || []).length > 0
         shuffle()
         if (editing) restore(was.slices)
@@ -29,6 +32,7 @@ Sheet {
     function restore(slices) {
         var used = slices.map(function(s) { return s.path || "" })
         var spare = thumbs.filter(function(t) { return used.indexOf(t.path) < 0 })
+        wanted = slices.length
         picks.clear()
         for (var i = 0; i < slices.length; i++) {
             var s = slices[i], t = thumbs.filter(function(x) { return x.path === s.path })[0]
@@ -41,13 +45,29 @@ Sheet {
     function shuffle() {
         var pool = thumbs.slice()
         picks.clear()
-        while (pool.length && picks.count < 4) picks.append(entry(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]))
+        while (pool.length && picks.count < wanted) picks.append(entry(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]))
         current = 0
         edits++
     }
     function sliceOf(path) {
         for (var i = 0; i < picks.count; i++) if (picks.get(i).path === path) return i
         return -1
+    }
+    // one slice more (a thumbnail not used yet) or less (the last one)
+    function setCount(n) {
+        wanted = Math.max(1, Math.min(most, n))
+        while (picks.count > wanted) picks.remove(picks.count - 1)
+        var spare = thumbs.filter(function(t) { return sliceOf(t.path) < 0 })
+        while (picks.count < wanted && spare.length) picks.append(entry(spare.splice(Math.floor(Math.random() * spare.length), 1)[0]))
+        current = Math.min(current, picks.count - 1)
+        edits++
+    }
+    // a slice to another place; the ones between make room
+    function shift(from, to) {
+        if (to < 0 || to >= picks.count || to === from) return
+        picks.move(from, to, 1)
+        current = to
+        edits++
     }
     // put a thumbnail in the selected slice; one already showing elsewhere swaps places
     function choose(t) {
@@ -72,12 +92,13 @@ Sheet {
         spacing: 14
         Item {
             id: stage
-            // smaller in a low window, so Save is on screen without scrolling (430: everything else in the popup)
-            width: Math.min(parent.width, Math.max(320, (art.height / art.zoom - 48 - 430) * 16 / 9)); height: width * 9 / 16
+            // smaller in a low window, so Save is on screen without scrolling (470: everything else in the popup)
+            width: Math.min(parent.width, Math.max(320, (art.height / art.zoom - 48 - 470) * 16 / 9)); height: width * 9 / 16
             anchors.horizontalCenter: parent.horizontalCenter
             readonly property real k: width / 1280
             Row {
                 anchors.fill: parent
+                move: Transition { enabled: Theme.motion > 0; NumberAnimation { property: "x"; duration: 220; easing.type: Easing.OutCubic } }
                 Repeater {
                     model: picks
                     Item {
@@ -148,9 +169,64 @@ Sheet {
                 }
             }
         }
+        // under each slice: left, a grip to drag it over the others, right
+        Row {
+            anchors.horizontalCenter: parent.horizontalCenter
+            move: Transition { enabled: Theme.motion > 0; NumberAnimation { property: "x"; duration: 220; easing.type: Easing.OutCubic } }
+            Repeater {
+                model: picks
+                Item {
+                    id: ctl
+                    required property int index
+                    width: stage.width / Math.max(1, picks.count); height: 28
+                    z: grip.pressed ? 1 : 0
+                    component Arrow: Rectangle {
+                        property alias text: mark.text
+                        property bool can: true
+                        signal pressed()
+                        width: 26; height: 26; radius: 8
+                        opacity: can ? 1 : 0.25
+                        color: can && arrowArea.containsMouse ? Theme.fillHover : Theme.fill
+                        scale: arrowArea.pressed && can ? 0.94 : 1
+                        Behavior on scale { NumberAnimation { duration: 120 * Theme.motion; easing.type: Easing.OutCubic } }
+                        Text { id: mark; anchors.centerIn: parent; anchors.verticalCenterOffset: -1; color: Theme.text; font.pixelSize: 17; font.weight: Font.Bold }
+                        MouseArea { id: arrowArea; anchors.fill: parent; hoverEnabled: true; enabled: parent.can; cursorShape: Qt.PointingHandCursor; onClicked: parent.pressed() }
+                    }
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: ctl.width >= 96 ? 6 : 1
+                        Arrow { text: "\u2039"; can: ctl.index > 0; onPressed: art.shift(ctl.index, ctl.index - 1) }
+                        Rectangle {
+                            width: Math.min(34, Math.max(18, ctl.width - 58)); height: 26; radius: 8
+                            visible: picks.count > 1
+                            color: grip.pressed ? Theme.blue : grip.containsMouse ? Theme.fillHover : Theme.fill
+                            Grid {                       // six dots: a grip
+                                anchors.centerIn: parent
+                                columns: 3; spacing: 4
+                                Repeater { model: 6; Rectangle { width: 3; height: 3; radius: 1.5; color: Theme.text } }
+                            }
+                            MouseArea {
+                                id: grip
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                preventStealing: true
+                                cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                onPressed: art.current = ctl.index
+                                onPositionChanged: (m) => {
+                                    if (!pressed) return
+                                    var x = mapToItem(stage, m.x, m.y).x
+                                    art.shift(ctl.index, Math.max(0, Math.min(picks.count - 1, Math.floor(x / ctl.width))))
+                                }
+                            }
+                        }
+                        Arrow { text: "\u203A"; can: ctl.index < picks.count - 1; onPressed: art.shift(ctl.index, ctl.index + 1) }
+                    }
+                }
+            }
+        }
         GridView {
             id: grid
-            width: parent.width; height: 2 * cellHeight
+            width: parent.width; height: Math.min(2, Math.ceil(art.thumbs.length / 5)) * cellHeight
             cellWidth: Math.floor((width - 14) / 5); cellHeight: Math.round(cellWidth * 0.62)
             clip: true
             boundsBehavior: Flickable.StopAtBounds
@@ -187,12 +263,24 @@ Sheet {
             Field { id: field; width: parent.width; placeholderText: "Leave empty for no banner"; onAccepted: art.save() }
             Text { text: "Shown bottom right on the picture. Leave it empty for no banner."; color: Theme.faint; font.pixelSize: 11 }
         }
-        Row {
-            anchors.right: parent.right
-            spacing: 8
-            GlassButton { small: true; label: "Shuffle"; tip: "Four at random"; onClicked: art.shuffle() }
-            GlassButton { small: true; label: "Cancel"; onClicked: art.close() }
-            GlassButton { small: true; primary: true; label: "Save"; onClicked: art.save() }
+        Item {
+            width: parent.width; height: buttons.height
+            Row {                                  // how many slices
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 8
+                Text { text: "Slices"; color: Theme.text; font.pixelSize: 13; font.weight: Font.Bold; anchors.verticalCenter: parent.verticalCenter }
+                GlassButton { small: true; label: "\u2212"; implicitWidth: 34; tip: "One slice less"; enabled: picks.count > 1; opacity: enabled ? 1 : 0.35; onClicked: art.setCount(picks.count - 1) }
+                Text { text: picks.count; width: 14; horizontalAlignment: Text.AlignHCenter; color: Theme.text; font.pixelSize: 14; font.weight: Font.Bold; anchors.verticalCenter: parent.verticalCenter }
+                GlassButton { small: true; label: "+"; implicitWidth: 34; tip: "One slice more (up to " + art.most + ")"; enabled: picks.count < art.most; opacity: enabled ? 1 : 0.35; onClicked: art.setCount(picks.count + 1) }
+            }
+            Row {
+                id: buttons
+                anchors.right: parent.right
+                spacing: 8
+                GlassButton { small: true; label: "Shuffle"; tip: "Other thumbnails at random"; onClicked: art.shuffle() }
+                GlassButton { small: true; label: "Cancel"; onClicked: art.close() }
+                GlassButton { small: true; primary: true; label: "Save"; onClicked: art.save() }
+            }
         }
     }
 }

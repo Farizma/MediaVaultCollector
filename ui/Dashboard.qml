@@ -147,6 +147,15 @@ Item {
     property int tabDragFrom: -1          // tab being dragged (index), where it would land, and its width
     property int tabDragTo: -1
     property real tabDragW: 0
+    property bool tabSettling: false      // the tabs take their new order now: everything is in its place already, so nothing glides
+    function dropTab(id, from, to) {
+        tabSettling = true
+        tabDragFrom = -1; tabDragTo = -1
+        if (to !== from) Backend.moveTab(id, to - 1)      // All is index 0 and never moves
+        tabList.findChosen()
+        tabSettled.restart()
+    }
+    Timer { id: tabSettled; interval: 60; onTriggered: dash.tabSettling = false }
     property bool shelf: false
     // ---- the Search page: the grid shows SearchResults (every tab, films on their own) under your filters
     property bool searchMode: false
@@ -1350,10 +1359,23 @@ Item {
                             boundsBehavior: Flickable.StopAtBounds
                             // Apple segmented control: one white pill that glides (and resizes) to the chosen tab
                             highlight: Rectangle { radius: 10; color: "#FFFFFF"                  // gone on the Search page: no tab is on
-                                opacity: dash.searchMode ? 0 : 1; Behavior on opacity { NumberAnimation { duration: 180 * Theme.motion } } }
+                                opacity: dash.searchMode ? 0 : 1; Behavior on opacity { NumberAnimation { duration: 180 * Theme.motion } }
+                                // the chosen tab dragged, or making room for another: its pill goes with it, over the tabs it passes
+                                readonly property var at: tabList.currentItem
+                                readonly property bool held: dash.tabDragFrom >= 0 && dash.tabDragFrom === tabList.currentIndex
+                                z: held ? 2 : 0
+                                scale: at ? at.scale : 1
+                                transform: Translate { x: tabList.currentItem ? tabList.currentItem.dragX + tabList.currentItem.shift : 0 } }
                             highlightFollowsCurrentItem: true
-                            highlightMoveDuration: 300 * Theme.motion
-                            highlightResizeDuration: 300 * Theme.motion
+                            // a new order (dragged, or the arrows in Settings) rebuilds the list, which then marks whatever
+                            // is in the old place: point it at the chosen tab again
+                            function findChosen() {
+                                forceLayout()
+                                for (var i = 0; i < count; i++) { var t = itemAtIndex(i); if (t && t.on) { currentIndex = i; return } }
+                            }
+                            Connections { target: Tabs; function onModelReset() { Qt.callLater(tabList.findChosen) } }
+                            highlightMoveDuration: dash.tabSettling ? 0 : 300 * Theme.motion
+                            highlightResizeDuration: dash.tabSettling ? 0 : 300 * Theme.motion
                             highlightMoveVelocity: -1
                             highlightResizeVelocity: -1
                             delegate: Rectangle {
@@ -1366,7 +1388,7 @@ Item {
                                     : (dash.tabDragFrom < dash.tabDragTo && index > dash.tabDragFrom && index <= dash.tabDragTo) ? -(dash.tabDragW + tabList.spacing)
                                     : (dash.tabDragFrom > dash.tabDragTo && index >= dash.tabDragTo && index < dash.tabDragFrom) ? dash.tabDragW + tabList.spacing : 0
                                 property real shift: shiftTarget
-                                Behavior on shift { NumberAnimation { duration: 180 * Theme.motion; easing.type: Easing.OutCubic } }
+                                Behavior on shift { enabled: !dash.tabSettling; NumberAnimation { duration: 180 * Theme.motion; easing.type: Easing.OutCubic } }
                                 transform: Translate { x: tab.dragX + tab.shift }
                                 z: index === dash.tabDragFrom ? 3 : 1      // above the white pill (highlight, z 0) at all times
                                 scale: index === dash.tabDragFrom ? 1.04 : 1
@@ -1409,10 +1431,11 @@ Item {
                                     property real pressX: 0
                                     property bool dragged: false
                                     function rename() { if (tabId < 0) return; tab.editing = true; editor.text = name; editor.forceActiveFocus(); editor.selectAll() }
-                                    onPressed: (m) => { pressX = m.x; dragged = false }
+                                    function px(m) { return mapToItem(tabList, m.x, 0).x }        // the tab moves under the pointer: measured on the bar
+                                    onPressed: (m) => { pressX = px(m); dragged = false }
                                     onPositionChanged: (m) => {
-                                        if (!pressed || tabId < 0 || m.buttons !== Qt.LeftButton) return
-                                        var dx = m.x - pressX
+                                        if (!pressed || tabId < 0 || drop.running || m.buttons !== Qt.LeftButton) return
+                                        var dx = px(m) - pressX
                                         if (!dragged && Math.abs(dx) < 6) return
                                         if (!dragged) { dragged = true; dash.tabDragFrom = index; dash.tabDragTo = index; dash.tabDragW = tab.width }
                                         tab.dragX = dx
@@ -1425,11 +1448,16 @@ Item {
                                         dash.tabDragTo = Math.min(tabList.count - 1, to)
                                     }
                                     onReleased: {
-                                        if (!dragged) return
-                                        var to = dash.tabDragTo
-                                        dash.tabDragFrom = -1; dash.tabDragTo = -1; tab.dragX = 0
-                                        if (to !== index) Backend.moveTab(tabId, to - 1)      // All is index 0 and never moves
+                                        if (!dragged || drop.running) return
+                                        // glide into the gap it left open, then the tabs take their new order
+                                        var to = dash.tabDragTo, other = tabList.itemAtIndex(to)
+                                        drop.to = to === index || !other ? 0 : to > index ? other.x + other.width - tab.width - tab.x : other.x - tab.x
+                                        drop.id_ = tabId; drop.at = index; drop.start()
                                     }
+                                    NumberAnimation { id: drop; target: tab; property: "dragX"; duration: 140 * Theme.motion; easing.type: Easing.OutCubic
+                                        property int id_: -1
+                                        property int at: -1
+                                        onFinished: { var a = [id_, at, dash.tabDragTo]; tab.dragX = to; Qt.callLater(function(d) { d.dropTab(a[0], a[1], a[2]); if (a[1] === a[2]) tab.dragX = 0 }, dash) } }
                                     onClicked: (m) => {
                                         if (dragged) return
                                         if (m.button === Qt.RightButton) { rename(); return }

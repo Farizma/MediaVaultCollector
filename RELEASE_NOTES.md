@@ -5,6 +5,9 @@ or download `MediaVault_v2.2.2_setup.exe` below.
 
 ### 2.2.2
 - **What's New: one way to close it.** The *Close* button is gone; the × in the corner does it.
+- **Dragging the chosen tab takes its white highlight along**, and the tab glides into its new place when you let go. The tab
+  now stays exactly under the pointer too.
+- **Fixed: the highlight could stay in the old place** after the tabs changed order, also with the arrows in Settings.
 - **Fixed: the bars of running jobs covered the title** of *What's New*, *Rename files* and a few other windows. They now shrink to
   small circles beside every window.
 

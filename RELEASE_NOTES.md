@@ -1,7 +1,12 @@
-## MediaVault Collector 2.2.1
+## MediaVault Collector 2.2.2
 
 **Install or update:** Settings › About › Updates › Download & install (it installs inside the app and reopens),
-or download `MediaVault_v2.2.1_setup.exe` below.
+or download `MediaVault_v2.2.2_setup.exe` below.
+
+### 2.2.2
+- **What's New: one way to close it.** The *Close* button is gone; the × in the corner does it.
+- **Fixed: the bars of running jobs covered the title** of *What's New*, *Rename files* and a few other windows. They now shrink to
+  small circles beside every window.
 
 ### 2.2.1
 - **The folder picture generator is now the Cover generator**, and the right-click menu says *cover* throughout.

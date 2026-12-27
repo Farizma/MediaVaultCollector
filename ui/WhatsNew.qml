@@ -31,7 +31,7 @@ Sheet {
             spacing: 8
             GlassButton { small: true; label: "Release page ↗"; onClicked: Qt.openUrlExternally(root.info.page) }
             Item { Layout.fillWidth: true }
-            GlassButton { small: true; label: root.preview ? "Not now" : "Close"; onClicked: root.close() }
+            GlassButton { small: true; visible: root.preview; label: "Not now"; onClicked: root.close() }
             GlassButton { small: true; primary: true; visible: root.preview; label: "Download & install"
                 onClicked: { root.close(); root.installAsked() } }
         }

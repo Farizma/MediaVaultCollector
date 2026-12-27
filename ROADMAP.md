@@ -29,6 +29,7 @@ _Nothing decided yet._
 
 | Version | What came in |
 |---|---|
+| 2.2.2 | What's New without its second close button; job bars never cover a window's title |
 | 2.2.1 | Cover generator: edit or replace a folder's cover from its menu, with one to six slices in any order; thumbnails for the whole library from one button, taken from Windows where it has them; notifications in the corner you choose; a bar or circle whenever something loads; folder card sizes in steps with equal gaps; dropdowns and tag suggestions open away from the nearest edge of the window |
 | 2.2.0 | Backup & Move: complete backups, and libraries that move to a new drive or computer with everything attached |
 | 2.1.1 | Landscape thumbnails are made by themselves for every title |

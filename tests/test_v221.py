@@ -126,6 +126,16 @@ class StartTests(unittest.TestCase):
         self.assertTrue(t.d.opened.is_set())                    # the scan starts now
 
 
+class DockTests(unittest.TestCase):
+    def test_the_job_bars_shrink_for_every_window(self):
+        qml = (ROOT / "ui" / "Dashboard.qml").read_text(encoding="utf-8")
+        shrink = re.search(r"compact: (dash\.overlayOpen.*?)//", qml, re.S)[1] + re.search(r"property bool overlayOpen: (.*)", qml)[1]
+        sheets = {p.stem for p in (ROOT / "ui").glob("*.qml") if re.search(r"^Sheet \{", p.read_text(encoding="utf-8"), re.M)}
+        for kind, name in re.findall(r"^    (\w+) \{\s*(?:id: (\w+))?", qml, re.M):
+            if kind in sheets:
+                self.assertTrue(name and f"{name}." in shrink, f"{kind} is not in the dock's compact list")
+
+
 class MarkTests(unittest.TestCase):
     def test_a_selection_is_marked_only_when_all_of_it_is(self):
         t = ThumbnailsForAllTests("test_every_title_whatever_its_layout")

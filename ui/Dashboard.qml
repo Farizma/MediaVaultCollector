@@ -1508,7 +1508,7 @@ Item {
         onConfigureFolder: (id, source) => folderConfig.show(id, source)
         onOpenTagManager: (source) => tagManager.show(source, 0) }
     FolderConfig { id: folderConfig; anchors.fill: parent; onChanged: settings.folders = Backend.directories() }
-    PlacesSheet { anchors.fill: parent }                       // opens itself: Backend.placesReady
+    PlacesSheet { id: placesSheet; anchors.fill: parent }                       // opens itself: Backend.placesReady
     TagManager { id: tagManager; anchors.fill: parent }
     FolderSheet { id: folderSheet; anchors.fill: parent }
     InsightsSheet { id: insightsSheet; anchors.fill: parent }
@@ -1571,7 +1571,8 @@ Item {
     ProgressDock {
         id: jobsDock
         z: 94
-        compact: dash.overlayOpen || spotlight.visible || actorPage.visible || folderArt.visible      // never over a window's close button
+        compact: dash.overlayOpen || spotlight.visible || actorPage.visible || folderArt.visible || whatsNew.visible
+                 || placesSheet.visible || renameSheet.visible || folderCrop.visible || actorSheet.visible || actorPhoto.visible || resumeAsk.visible     // never over a window's title or close button
         width: Math.min(380, parent.width - 36)
         x: Theme.noticeCorner[1] === "l" ? 18 : parent.width - width - 18
         y: Theme.noticeCorner[0] === "t" ? 72 : parent.height - height - 20 - (dash.selCount > 0 ? 64 : 0)

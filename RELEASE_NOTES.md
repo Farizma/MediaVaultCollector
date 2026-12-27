@@ -21,7 +21,7 @@ or download `MediaVault_v2.3.0_setup.exe` below.
   .ogv, .asf, .divx and .mxf. If you had it on already, the new ones are added by themselves.
 - **Everything saved inside a file becomes a tag:** the album, the comment and every other field that fits one, next to the genres, keywords
   and people read before. For .mp4 and .mov that includes what only Windows sees, such as the *Tags* and *Directors* of File Explorer's
-  Details tab. Links, numbers, dates and long text are left out, and so is the title. Your library is read again once, in the background.
+  Details tab. Names joined by an x, such as *Mia x Theo*, become a tag each. Links, numbers, dates and long text are left out, and so is the title. Your library is read again once, in the background.
 - **Change a file's details in Windows and its tags follow,** within a moment while MediaVault is open, or the next time it starts.
 - **Fixed: the next episode could start paused** when the one before it had played to its very end.
 

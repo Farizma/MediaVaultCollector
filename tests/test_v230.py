@@ -202,6 +202,15 @@ class InsideTheFileTests(Base):
         self.assertEqual(embedded_tags({"comment": "Our first trip, all of us"}), ["Our first trip", "all of us"])
         self.assertEqual(embedded_tags({"comment": "Shot by Mia on the old pier"}), ["Shot by Mia on the old pier"])
 
+    def test_names_joined_by_an_x(self):
+        from utils.media_probe import embedded_tags
+        self.assertEqual(embedded_tags({"album": "Flick x Karma X Kasdaq \u00d7 Iliya"}), ["Flick", "Karma", "Kasdaq", "Iliya"])
+        self.assertEqual(embedded_tags({"artist": "Mia Stone x Theo; Ann"}), ["Mia Stone", "Theo", "Ann"])
+        self.assertEqual(embedded_tags({"album": "Hunter x Hunter"}), ["Hunter x Hunter"])
+        self.assertEqual(embedded_tags({"album": "Xavier Box"}), ["Xavier Box"])
+        long = " x ".join(f"Somebody {c}" for c in "ABCDEF")            # longer than one tag may be, but its names are not
+        self.assertEqual(len(embedded_tags({"album": long})), 6)
+
     def test_what_explorer_saves_for_windows_only(self):
         from utils.media_probe import windows_fields
         be = lambda n, size=4: n.to_bytes(size, "big")

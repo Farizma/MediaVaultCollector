@@ -1511,6 +1511,7 @@ Item {
     ArtCropper { id: folderCrop; anchors.fill: parent }       // a folder card's picture: frame it, or fit it whole
     Connections { target: Backend; function onFolderPicturePicked(rel, url, path) { folderCrop.open(rel, "folder", url, path) } }
     FolderArt { id: folderArt; anchors.fill: parent }          // a folder picture made from its thumbnails
+    Connections { target: Backend; function onFolderArtLoading(rel, editing, done, total) { folderArt.wait(rel, editing, done, total) } }
     Connections { target: Backend; function onFolderArtReady(rel, name, thumbs, was) { folderArt.load(rel, name, thumbs, was) } }
     ActorSheet { id: actorSheet; anchors.fill: parent; onAdded: if (detail.visible) detail.refresh() }
     ResumeAsk { id: resumeAsk; anchors.fill: parent }
@@ -1560,43 +1561,25 @@ Item {
     Item { id: posterMask; width: dash.cardW; height: dash.cardH; visible: false; layer.enabled: true
         Rectangle { anchors.fill: parent; radius: 12; color: "black" } }
 
-    // long jobs (scraping, artwork, downloads): progress pills under the top bar
+    // long jobs (scraping, artwork, downloads): progress pills at the top right, just under the 60 px top bar
     ProgressDock {
-        z: 49
-        anchors { top: parent.top; topMargin: 72; horizontalCenter: parent.horizontalCenter }   // just under the 60 px top bar
-        width: Math.min(420, parent.width - 48)
+        id: jobsDock
+        z: 94
+        compact: dash.overlayOpen || spotlight.visible || actorPage.visible || folderArt.visible      // never over a window's close button
+        anchors { top: parent.top; topMargin: 72; right: parent.right; rightMargin: 18 }
+        width: Math.min(380, parent.width - 36)
     }
-    Rectangle {
-        id: toast
-        z: 50
-        opacity: 0
-        visible: opacity > 0
-        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom
-                  bottomMargin: 24 + 12 * (1 - opacity) + (dash.selCount > 0 ? 64 : 0) }      // above the selection bar
-        height: 40; radius: 12
-        color: Theme.slate; border.color: "#33FFFFFF"
-        Behavior on opacity { NumberAnimation { duration: 200 * Theme.motion; easing.type: Easing.OutCubic } }
-        property bool undo: false
-        width: Math.min(toastText.implicitWidth + 36 + (undo ? undoBtn.width + 14 : 0), parent.width - 48)
-        Text { id: toastText; x: 18; anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(implicitWidth, toast.parent.width - 84 - (toast.undo ? undoBtn.width + 14 : 0)); elide: Text.ElideRight
-            color: Theme.text; font.family: Theme.mono; font.pixelSize: 12 }
-        Rectangle {
-            id: undoBtn
-            visible: toast.undo
-            anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-            width: undoText.implicitWidth + 20; height: 26; radius: 8
-            color: undoArea.containsMouse ? Theme.text : Qt.rgba(1, 1, 1, 0.12)
-            Text { id: undoText; anchors.centerIn: parent; text: "Undo"; font.pixelSize: 12; font.weight: Font.Bold
-                color: undoArea.containsMouse ? Theme.black : Theme.text }
-            MouseArea { id: undoArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                onClicked: { toast.opacity = 0; toast.undo = false; Backend.undoLast() } }
-        }
-        Timer { id: toastHide; interval: toast.undo ? 7000 : 3500; onTriggered: { toast.opacity = 0; toast.undo = false } }
+    // notifications drop in at the top right, under the running jobs
+    Notices {
+        id: notices
+        z: 95
+        anchors { top: jobsDock.bottom; topMargin: jobsDock.height > 0 ? 10 : 0; right: parent.right; rightMargin: 18 }
+        width: Math.min(380, parent.width - 36)
+        onUndo: Backend.undoLast()
     }
     Connections {
         target: Backend
-        function onUndoOffered(message) { toastText.text = message; toast.undo = true; toast.opacity = 1; toastHide.restart() }
+        function onUndoOffered(message) { notices.ask(message) }
         function onPrivateOpened(tab) {       // signed in for a private tab (go to it), or private tabs locked again (-1: back to All)
             dash.selClear()
             if (tab === -1 && dash.currentTab === -1) return
@@ -1806,7 +1789,7 @@ Item {
 
     Connections {
         target: Backend
-        function onToast(message) { toastText.text = message; toast.undo = false; toast.opacity = 1; toastHide.restart() }
+        function onToast(message) { notices.say(message) }
         function onThumbnailsReady(n) { picker.show(n) }
     }
 }

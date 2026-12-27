@@ -11,6 +11,7 @@ Rectangle {
     property color glyphColor: primary ? Theme.black : Theme.text
     property bool primary: false
     property bool small: false                // header / toolbar size
+    property bool busy: false                 // a turning circle before the label while what it started is running
     property bool active: false               // toggled on (Insights, an open HUD picker)
     property string tip: ""                   // hover help (shown after a moment)
     signal clicked()
@@ -29,15 +30,16 @@ Rectangle {
         id: row
         anchors.centerIn: parent
         spacing: 7
+        Spinner { visible: root.busy; running: root.busy; size: root.small ? 13 : 16; color: root.glyphColor; anchors.verticalCenter: parent.verticalCenter }
         HudIcon {
-            visible: root.iconKind !== ""
+            visible: root.iconKind !== "" && !root.busy
             anchors.verticalCenter: parent.verticalCenter
             kind: root.iconKind
             color: root.glyphColor
             width: root.small ? 19 : 22; height: width
         }
         Text {
-            visible: root.glyph !== "" && root.iconKind === ""
+            visible: root.glyph !== "" && root.iconKind === "" && !root.busy
             anchors.verticalCenter: parent.verticalCenter
             text: root.glyph
             color: root.glyphColor

@@ -105,6 +105,31 @@ class ThumbnailsForAllTests(unittest.TestCase):
         self.assertEqual(self.opened, [])
 
 
+class LoadingTests(unittest.TestCase):
+    def test_a_bar_only_for_what_takes_a_moment(self):
+        from PySide6.QtTest import QTest
+        t = ThumbnailsForAllTests("test_every_title_whatever_its_layout")
+        t.setUp()
+        self.addCleanup(t.doCleanups)
+        from utils import progress
+        d, seen = t.d, []
+        d.jobsChanged.connect(lambda: seen.append([j["label"] for j in d.jobs]))
+        with progress.soon("Quick", 0.2):
+            pass
+        QTest.qWait(350)
+        self.assertEqual(seen, [])
+        with progress.soon("Slow", 0.1):
+            QTest.qWait(300)
+            self.assertEqual(seen[-1], ["Slow"])
+        QTest.qWait(50)
+        self.assertEqual(seen[-1], [])
+        with progress.soon("Outer", 0.1):                       # the job inside has a bar of its own
+            with progress.task("Inner", total=2):
+                QTest.qWait(300)
+                self.assertEqual(seen[-1], ["Inner"])
+        self.assertNotIn("Outer", sum(seen, []))
+
+
 class WindowsThumbnailTests(unittest.TestCase):
     def test_only_good_ones_are_used(self):
         from PIL import Image

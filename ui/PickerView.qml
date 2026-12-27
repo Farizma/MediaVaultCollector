@@ -56,6 +56,7 @@ Item {
             Column {
                 Layout.alignment: Qt.AlignHCenter
                 spacing: 4
+                Spinner { visible: root.busy; running: visible; size: 26; color: Theme.blue; anchors.horizontalCenter: parent.horizontalCenter }
                 Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.busy ? "Grabbing frames…" : root.wide ? "Pick the thumbnail" : "Pick your favourite frame"; color: "#FFFFFF"; font.pixelSize: 20; font.weight: Font.ExtraBold; font.letterSpacing: -0.3 }
                 Text { anchors.horizontalCenter: parent.horizontalCenter; text: "4 RANDOM FRAMES, NOT FROM THE START OR END  ·  HELD IN RAM UNTIL YOU PICK"; color: Theme.faint; font.family: Theme.mono; font.pixelSize: 10 }
             }

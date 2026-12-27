@@ -5,6 +5,7 @@ How it was made (the name, and each slice's picture and place) is written inside
 later. One made before 2.2.1 has none: recover() finds its slices again by looking for them in the thumbnails."""
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps, ImageStat
@@ -139,20 +140,30 @@ def _slide(strip: Image.Image, img: Image.Image, near=None) -> tuple[float, floa
 SAME = 14                                        # mean difference (0..255) up to which a slice counts as found
 
 
-def recover(path, thumbs: list[Path], only: list[int] | None = None, count: int = 0) -> list[list | None]:
+def recover(path, thumbs: list[Path], only: list[int] | None = None, count: int = 0,
+            step=lambda n, of: None) -> list[list | None]:
     """The slices of a generated picture, found again in the folder's thumbnails: [[picture, fx, fy] or None], left to
-    right. only: just these slices (the others are None). count: how many slices it has (0: worked out)."""
-    low, high = 72, 360
+    right. only: just these slices (the others are None). count: how many slices it has (0: worked out). step(n, of): thumbnails read so
+    far. Every thumbnail is compared tiny first; only the likeliest are looked at more closely."""
+    tiny, low, high, LIKELY = 18, 72, 360, 10
     with Image.open(path) as im:
         pic = im.convert("RGB")
     small = []
-    for p in thumbs:
+
+    def read(p):
         try:
             img = pillow_image(p).convert("RGB")
-            img.thumbnail((low * 4, low * 4))
-            small.append((p, img))
+            img.thumbnail((low * 4, low * 4), Image.Resampling.BILINEAR)
+            mini = img.copy()
+            mini.thumbnail((tiny * 4, tiny * 4), Image.Resampling.BOX)
+            return p, img, mini
         except (OSError, ValueError):
-            continue
+            return None
+    with ThreadPoolExecutor(min(8, os.cpu_count() or 2)) as pool:
+        for n, got in enumerate(pool.map(read, thumbs), 1):
+            step(n, len(thumbs))
+            if got:
+                small.append(got)
 
     def strip(n, of, h):
         x0, x1 = round(n * pic.width / of), round((n + 1) * pic.width / of)
@@ -165,8 +176,9 @@ def recover(path, thumbs: list[Path], only: list[int] | None = None, count: int 
             if (only is not None and n not in only) or not small:
                 out.append(None)
                 continue
-            target = strip(n, of, low)
-            (diff, fx, fy), p = min(((_slide(target, img), p) for p, img in small), key=lambda r: r[0][0])
+            rough, target = strip(n, of, tiny), strip(n, of, low)
+            likely = sorted(small, key=lambda t: _slide(rough, t[2])[0])[:LIKELY]
+            (diff, fx, fy), p = min(((_slide(target, img), p) for p, img, _mini in likely), key=lambda r: r[0][0])
             if diff > SAME:
                 out.append(None)
                 continue

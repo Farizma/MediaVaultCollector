@@ -1128,17 +1128,39 @@ Window {
             Text { anchors.right: parent.right; text: "Press Enter to play now"; color: Theme.muted; font.pixelSize: 13 }
         }
 
+        // ---------------------------------------------------------------- loading: playing, but the picture does not move on
+        Spinner {
+            id: loading
+            anchors.centerIn: parent
+            size: 54
+            Rectangle { z: -1; anchors.centerIn: parent; width: 86; height: 86; radius: 43; color: "#99000000" }     // readable over a bright picture
+            property real lastPos: -1
+            property int still: 0
+            visible: still >= 2
+            running: visible
+            Timer {
+                interval: 350; repeat: true; running: win.st.active === true
+                onRunningChanged: { loading.still = 0; loading.lastPos = -1 }
+                onTriggered: {
+                    var s = win.st, waits = !s.paused && !s.ended && (s.position === loading.lastPos || !(s.duration > 0))
+                    loading.still = waits ? loading.still + 1 : 0
+                    loading.lastPos = s.position
+                }
+            }
+        }
+
         // ---------------------------------------------------------------- toast
         Rectangle {
             id: toast
             opacity: 0
             visible: opacity > 0
-            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 56 }
-            width: Math.min(toastLabel.implicitWidth + 36, parent.width - 48); height: 40; radius: 12
-            color: Theme.hud; border.color: Theme.edge
+            // drops in at the top right, under the top buttons, like the library's
+            anchors { right: parent.right; rightMargin: 20; top: parent.top; topMargin: 72 - 40 * (1 - opacity) }
+            width: Math.min(toastLabel.implicitWidth + 44, parent.width - 48); height: 50; radius: 15
+            color: Theme.slate; border.color: Theme.blue; border.width: 1.5
             Behavior on opacity { NumberAnimation { duration: 180 * Theme.motion } }
-            Text { id: toastLabel; anchors.centerIn: parent; width: Math.min(implicitWidth, parent.width - 36); elide: Text.ElideRight; color: Theme.text; font.family: Theme.mono; font.pixelSize: 12 }
-            Timer { id: toastHide; interval: 2200; onTriggered: toast.opacity = 0 }
+            Text { id: toastLabel; anchors.centerIn: parent; width: Math.min(implicitWidth, parent.width - 36); elide: Text.ElideRight; color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold }
+            Timer { id: toastHide; interval: 2800; onTriggered: toast.opacity = 0 }
         }
 
         // ---------------------------------------------------------------- crop canvas for box art / fanart

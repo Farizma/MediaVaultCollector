@@ -594,7 +594,8 @@ def scan_directory(directory: dict) -> int:
     if not os.path.isdir(root):
         return 0  # drive unplugged: keep the library entries
     skip = db.excluded_prefixes().get(directory["id"], [])
-    found = {db.norm(p) for p in scan_paths(root, set(skip))}
+    with progress.soon(f"Looking for videos \u00B7 {directory.get('tab_name') or root}", after=1.5):
+        found = {db.norm(p) for p in scan_paths(root, set(skip))}
     # Prune only when something was found: an empty result usually means a share that did not mount. Titles in a
     # subfolder you left out are kept (hidden), so their tags and history are there if you tick it again.
     gone = {p for p in db.known_paths(directory["id"]) - found if not any(p.startswith(x) for x in skip)} if found else set()

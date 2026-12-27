@@ -15,6 +15,12 @@ or download `MediaVault_v2.2.1_setup.exe` below.
   tab, and gives it one. A bar shows how far it is, and it pauses while a video plays.
 - **Thumbnails use the one Windows already shows** in File Explorer, so most videos no longer have to be opened. MediaVault takes
   its own frame when Windows has none, or only a small, black or upright one.
+- **Notifications drop in at the top right**, larger, with a colour and a sign for done, information or a problem. Several stack
+  up, resting the pointer on one keeps it, and × closes it. The bars of running jobs sit there too; while a window is open they
+  shrink to small circles, and open again under the pointer.
+- **Something always shows while you wait.** The Cover generator opens at once and counts the thumbnails as it loads them, also
+  in folders with hundreds of videos. Anything else that takes more than a moment shows a bar or a turning circle: searches,
+  translations, tags, .nfo files, backups, updates, looking through folders, and a video that is still loading in the player.
 - **Folder card sizes in steps.** Each stop on the slider is one more or one fewer card per row. The cards fill the page, so the
   gaps are the same at every size.
 - **Fixed: the page moved while you changed the size** of folder cards, and a tab of folder cards could open scrolled down.

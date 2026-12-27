@@ -1,4 +1,4 @@
-// Progress pills under the top bar: one per long job (scraping a folder, downloading artwork, a component or an
+// Progress pills at the top right, under the top bar: one per long job (scraping a folder, downloading artwork, a component or an
 // update). They drop in, fill as the job goes, turn green when it is done and lift away a moment later.
 // Jobs come from Backend.jobs (utils/progress.py); a ListModel keeps each pill alive between updates so only new
 // ones animate in.
@@ -9,6 +9,7 @@ Item {
     width: 400
     height: list.contentHeight
     readonly property int pillH: 58
+    property bool compact: false          // a window is open: each pill is just its circle, and opens under the pointer
 
     ListModel { id: model }
     function sync() {
@@ -54,11 +55,22 @@ Item {
         }
         displaced: Transition { NumberAnimation { properties: "y"; duration: 240 * Theme.motion; easing.type: Easing.OutCubic } }
 
-        delegate: Rectangle {
+        delegate: Item {
+            width: list.width; height: root.pillH
+          Rectangle {
             id: pill
-            width: list.width
+            readonly property bool small: root.compact && !over.hovered
+            HoverHandler { id: over }
+            clip: small
+            width: small ? 46 : list.width
+            anchors.right: parent.right
+            Behavior on width { NumberAnimation { duration: 220 * Theme.motion; easing.type: Easing.OutCubic } }
             height: root.pillH
             radius: 14
+            // small: the circle (a tick when done) and how far it is
+            Spinner { visible: pill.small && !pill.finished; running: visible; size: 20; color: Theme.blue; anchors.horizontalCenter: parent.horizontalCenter; y: 10 }
+            Text { visible: pill.small && pill.finished; text: model.state === "done" ? "\u2713" : "!"; color: pill.tone; font.pixelSize: 17; font.weight: Font.Bold; anchors.horizontalCenter: parent.horizontalCenter; y: 9 }
+            Text { visible: pill.small && model.total > 0; text: Math.round(pill.frac * 100) + "%"; color: Theme.muted; font.family: Theme.mono; font.pixelSize: 9; anchors.horizontalCenter: parent.horizontalCenter; y: 38 }
             color: Qt.rgba(Qt.color(Theme.slate).r, Qt.color(Theme.slate).g, Qt.color(Theme.slate).b, 0.96)
             border.color: model.state === "failed" ? Theme.red : "#33FFFFFF"
             readonly property bool finished: model.state !== "running"
@@ -72,20 +84,23 @@ Item {
             Rectangle { z: -1; anchors.fill: parent; anchors.topMargin: 6; anchors.margins: -2; radius: 16; color: "#59000000" }   // shadow
 
             Spinner { id: pillSpin; anchors { left: parent.left; leftMargin: 14; verticalCenter: title.verticalCenter }
-                size: 12; color: Theme.blue; running: !pill.finished }
+                size: 14; color: Theme.blue; running: !pill.finished; visible: running && !pill.small }
             Text {
                 id: title
-                anchors { left: pillSpin.running ? pillSpin.right : parent.left; leftMargin: pillSpin.running ? 8 : 14; right: count.left; rightMargin: 10; top: parent.top; topMargin: 10 }
+                visible: !pill.small
+                anchors { left: !pill.finished ? pillSpin.right : parent.left; leftMargin: !pill.finished ? 8 : 14; right: count.left; rightMargin: 10; top: parent.top; topMargin: 10 }
                 text: model.label; elide: Text.ElideRight
-                color: Theme.text; font.pixelSize: 12; font.weight: Font.Bold
+                color: Theme.text; font.pixelSize: 13; font.weight: Font.Bold
             }
             Text {
                 id: count
+                visible: !pill.small
                 anchors { right: parent.right; rightMargin: 14; verticalCenter: title.verticalCenter }
                 text: pill.finished ? (model.state === "done" ? "✓ Done" : "Stopped") : root.amount(model)
                 color: pill.finished ? pill.tone : Theme.muted; font.family: Theme.mono; font.pixelSize: 11
             }
             Text {
+                visible: !pill.small
                 anchors { left: parent.left; leftMargin: 14; right: parent.right; rightMargin: 14; top: title.bottom; topMargin: 2 }
                 text: model.detail; elide: Text.ElideMiddle
                 color: Theme.faint; font.pixelSize: 11
@@ -93,6 +108,7 @@ Item {
             // the bar: fills smoothly; with no total yet a short segment sweeps across instead
             Rectangle {
                 id: track
+                visible: !pill.small
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 12; bottomMargin: 9 }
                 height: 4; radius: 2; color: Theme.fill
                 clip: true
@@ -113,6 +129,7 @@ Item {
                     }
                 }
             }
+          }
         }
     }
 }

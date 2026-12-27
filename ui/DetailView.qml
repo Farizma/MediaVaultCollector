@@ -1028,7 +1028,7 @@ Item {
                             tip: subs.series ? "Pick the files for several episodes at once: each goes to its episode by the S01E02 in its name"
                                              : "SRT, ASS, SSA, VTT or SUB files from this PC, copied beside the video"
                             onClicked: Backend.importSubtitles(root.infoKey) }
-                        GlassButton { small: true; visible: !subs.series; label: subs.looking ? "Looking\u2026" : "Find online"; enabled: !subs.looking
+                        GlassButton { small: true; visible: !subs.series; busy: subs.looking; label: subs.looking ? "Looking\u2026" : "Find online"; enabled: !subs.looking
                             tip: "Search Subtitle Cat, and OpenSubtitles and Subtitle Nexus with your own keys, in your language. Pick one from the list"
                             onClicked: { subs.looking = true; subs.note = ""; subs.found = []; Backend.findSubtitles(root.infoKey) } }
                         GlassButton { small: true; visible: subs.found.length > 0; label: "Hide results"; onClicked: subs.found = [] }
@@ -1719,6 +1719,7 @@ Item {
     EdgePopup {
         id: castMenu
         property var devices: []
+        readonly property bool can: opened && (Backend.castSupport().airplay || Backend.castSupport().chromecast) === true
         parent: castBtn
         gap: 8
         width: 280
@@ -1746,8 +1747,9 @@ Item {
                         onClicked: { Backend.castKey(modelData.id, root.infoKey); castMenu.close() } }
                 }
             }
-            Text { visible: castMenu.devices.length === 0; width: 264; wrapMode: Text.Wrap; padding: 8; color: Theme.faint; font.pixelSize: 12
-                text: Backend.castSupport().airplay || Backend.castSupport().chromecast ? "Looking for devices on your network\u2026" : "Install AirPlay and Chromecast support in Settings \u203A Playback \u203A Streaming." }
+            Loading { visible: castMenu.devices.length === 0 && castMenu.can; padding: 8; text: "Looking for devices on your network\u2026" }
+            Text { visible: castMenu.devices.length === 0 && !castMenu.can; width: 264; wrapMode: Text.Wrap; padding: 8; color: Theme.faint; font.pixelSize: 12
+                text: "Install AirPlay and Chromecast support in Settings \u203A Playback \u203A Streaming." }
         }
     }
 

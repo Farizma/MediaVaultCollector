@@ -831,9 +831,11 @@ Item {
                         Connections { target: root; function onSectionNameChanged() { if (root.sectionName === "Library") { storage.usage = null; Backend.assetUsage() } } }
                         // measured when Settings opens on Library (a walk through your folders: not at start-up)
                         Connections { target: root; function onVisibleChanged() { if (root.visible && root.sectionName === "Library") Backend.assetUsage() } }
+                        Loading { visible: !storage.usage; text: "Measuring the artwork\u2026" }
                         Text {
+                            visible: !!storage.usage
                             Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.muted; font.pixelSize: 12
-                            text: !storage.usage ? "Measuring the artwork\u2026"
+                            text: !storage.usage ? ""
                                 : "Artwork uses " + storage.mb(storage.usage.total) + " (" + storage.mb(storage.usage.yours) + " of it your own). "
                                   + (storage.usage.unusedCount > 0 ? storage.usage.unusedCount + (storage.usage.unusedCount === 1 ? " file" : " files") + ", "
                                      + storage.mb(storage.usage.unused) + ", belong to titles no longer in the library." : "Nothing unused.")
@@ -1589,7 +1591,7 @@ Item {
                     }
                     Row {
                         spacing: 8
-                        GlassButton { small: true; label: root.searching ? "Searching\u2026" : "Find devices"; glyph: "\u2315"
+                        GlassButton { small: true; busy: root.searching; label: root.searching ? "Searching\u2026" : "Find devices"; glyph: "\u2315"
                             onClicked: { root.searching = true; Backend.findDevices() } }
                     }
                     Repeater {
@@ -1718,7 +1720,7 @@ Item {
                         Layout.rightMargin: 48
                         spacing: 12
                         Heading { title: "Updates"; sub: "The tools MediaVault is built on, the versions on this PC, and whether newer ones exist. Updates install here, without a setup wizard, and each one can be rolled back." }
-                        GlassButton { Layout.alignment: Qt.AlignBottom; small: true; label: root.checking ? "Checking\u2026" : "Check now"
+                        GlassButton { Layout.alignment: Qt.AlignBottom; small: true; busy: root.checking; label: root.checking ? "Checking\u2026" : "Check now"
                             enabled: !root.checking; opacity: enabled ? 1 : 0.5
                             onClicked: { root.checking = true; Backend.checkComponents() } }
                         GlassButton {

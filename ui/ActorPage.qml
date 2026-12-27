@@ -140,7 +140,7 @@ Sheet {
         visible: root.fixing && root.fixStep === "choose"
         spacing: 10
         Text { text: "Choose what their page shows"; color: Theme.text; font.pixelSize: 15; font.weight: Font.Bold }
-        Text { visible: root.detailing; text: "Looking up each match\u2026"; color: Theme.faint; font.pixelSize: 12 }
+        Loading { visible: root.detailing; text: "Looking up each match\u2026" }
         ActorChoose {
             Layout.fillWidth: true
             visible: !root.detailing && root.details.length > 0
@@ -227,7 +227,7 @@ Sheet {
                 Field { id: fixField; Layout.fillWidth: true; placeholderText: "Name"; onAccepted: root.search() }
                 GlassButton { small: true; label: "Search"; onClicked: root.search() }
             }
-            Text { visible: root.searching; text: "Searching TMDB, AniList and ThePornDB…"; color: Theme.faint; font.pixelSize: 12 }
+            Loading { visible: root.searching; text: "Searching TMDB, AniList and ThePornDB…" }
             Text { Layout.fillWidth: true; visible: !root.searching && root.searchErrors.length > 0; wrapMode: Text.Wrap
                 text: root.searchErrors.join("\n"); color: Theme.amber; font.pixelSize: 11 }
             Text { visible: !root.searching && root.found.length === 0 && root.token !== ""; text: "Nobody found. Try another spelling."

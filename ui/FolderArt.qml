@@ -10,6 +10,20 @@ Sheet {
     title: editing ? "Cover generator \u00B7 Edit cover" : "Cover generator"
     sub: (gone === 0 ? "" : gone === 1 ? "One thumbnail is no longer there, so another took its place. " : gone + " thumbnails are no longer there, so others took their place. ")
         + "Click a slice, then a thumbnail below to put it there. Drag a slice to choose the part that shows."
+    property bool loading: false                // its thumbnails are being looked up: `read` of `all` (0: not known yet)
+    property int read: 0
+    property int all: 0
+    property string cancelled: ""               // closed while loading: what arrives for it later does not open it again
+    onClosed: if (loading) { cancelled = rel; loading = false }
+    function wait(folder, edit, done, total) {
+        if (!isOpen || rel !== folder || !loading) {
+            if (cancelled === folder && total > 0) return
+            cancelled = ""
+            rel = folder; editing = edit; gone = 0; thumbs = []; picks.clear(); field.text = folder; loading = true
+            open()
+        }
+        read = done; all = total
+    }
     property bool editing: false                // a picture made here before, opened as it was
     property int gone: 0                        // its slices whose thumbnail is no longer there
     maxWidth: 720
@@ -23,11 +37,15 @@ Sheet {
     property int edits: 0                       // bumped on every change of picks, so the numbers below follow
     ListModel { id: picks }                     // {path, url, iw, ih, fx, fy}, left to right
     function load(folder, name, list, was) {
+        if (cancelled === folder) { cancelled = ""; return }
+        if (!loading || rel !== folder) return
+        loading = false
+        if (list.length === 0) { close(); return }
         rel = folder; field.text = name; thumbs = list; gone = 0; wanted = 4
         editing = (was.slices || []).length > 0
         shuffle()
         if (editing) restore(was.slices)
-        open()
+        if (!isOpen) open()
     }
     function restore(slices) {
         var used = slices.map(function(s) { return s.path || "" })
@@ -87,7 +105,24 @@ Sheet {
         close()
     }
 
+    Column {                                   // while the thumbnails are looked up
+        visible: art.loading
+        width: parent.width
+        topPadding: 46; bottomPadding: 56
+        spacing: 16
+        Spinner { running: art.loading; size: 34; color: Theme.blue; anchors.horizontalCenter: parent.horizontalCenter }
+        Text { anchors.horizontalCenter: parent.horizontalCenter; color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold
+            text: art.all === 0 ? "Looking for thumbnails\u2026" : art.read < art.all ? "Loading thumbnails\u2026 " + art.read + " of " + art.all
+                                : art.editing ? "Opening the cover as you made it\u2026" : "Almost there\u2026" }
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 300; height: 5; radius: 2.5; color: Theme.fill
+            opacity: art.all > 0 ? 1 : 0
+            Rectangle { height: parent.height; radius: parent.radius; color: Theme.blue; width: parent.width * (art.all > 0 ? art.read / art.all : 0) }
+        }
+    }
     Column {
+        visible: !art.loading
         width: parent.width
         spacing: 14
         Item {
@@ -246,7 +281,8 @@ Sheet {
                 width: grid.cellWidth; height: grid.cellHeight
                 // which slice shows it (1..4), 0 none
                 readonly property int at: art.edits >= 0 ? art.sliceOf(cell.modelData.path) + 1 : 0
-                Image { anchors.fill: parent; anchors.margins: 3; source: cell.modelData.url; asynchronous: true
+                Spinner { anchors.centerIn: parent; visible: cellImg.status === Image.Loading; running: visible; size: 18 }
+                Image { id: cellImg; anchors.fill: parent; anchors.margins: 3; source: cell.modelData.url; asynchronous: true
                     fillMode: Image.PreserveAspectCrop; sourceSize.width: 200 }
                 Rectangle { anchors.fill: parent; anchors.margins: 1; color: "transparent"; radius: 4; border.width: 2
                     border.color: cell.at ? Theme.blue : cellArea.containsMouse ? "#66FFFFFF" : "transparent" }

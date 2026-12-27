@@ -606,6 +606,8 @@ Item {
                                         anchors { top: parent.top; right: parent.right; topMargin: 9; rightMargin: 32 }
                                         text: "ENGLISH \u00B7 PREVIEW"; color: Theme.blue; font.family: Theme.mono; font.pixelSize: 9; font.weight: Font.Bold
                                     }
+                                    Spinner { visible: tile.canTranslate && !!tile.trans && tile.trans.busy === true; running: visible; size: 13; color: Theme.blue
+                                        anchors { left: parent.left; bottom: parent.bottom; margins: 9 } }
                                     Text {          // Translate / Show original / Show English
                                         visible: tile.canTranslate
                                         anchors { right: parent.right; bottom: parent.bottom; margins: 9 }

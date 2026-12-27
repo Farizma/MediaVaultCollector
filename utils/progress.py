@@ -46,6 +46,9 @@ class Task:
         self.id, self.label, self.total, self.unit = next(_ids), label, int(total or 0), unit
         self.done, self.detail, self.state = 0, "", "running"
         self._sent = 0.0
+        if (waiting := getattr(_here, "waiting", None)) and label and waiting.state == "soon":
+            waiting.state = "gone"                # this job's own bar says it now
+            _emit(waiting._event())
 
     def _event(self) -> dict:
         return {"id": self.id, "label": self.label, "detail": self.detail, "done": self.done, "total": self.total,
@@ -86,6 +89,26 @@ class Task:
         if detail is not None:
             self.detail = detail
         self._send(force=True)
+
+
+_here = threading.local()
+
+
+@contextmanager
+def soon(label: str, after: float = 0.4):
+    """For work that is usually quick: the interface shows a bar only when this takes longer than `after` seconds, and
+    not once something inside it (on the same thread) shows its own. It goes without a "Done": what it did is said
+    elsewhere."""
+    t = Task(label)
+    outer, _here.waiting = getattr(_here, "waiting", None), t
+    t.state = "soon"
+    _emit({**t._event(), "after": after})
+    try:
+        yield t
+    finally:
+        _here.waiting = outer
+        t.state = "gone"
+        _emit(t._event())
 
 
 @contextmanager

@@ -88,11 +88,12 @@ Rectangle {
         }
         GlassButton { visible: root.forTab; small: true; label: "Cancel"; Layout.alignment: Qt.AlignHCenter; enabled: !root.busy
             onClicked: Backend.cancelLock() }
+        Loading { visible: root.busy; Layout.alignment: Qt.AlignHCenter; text: root.info.password ? "Checking\u2026" : "Waiting for Windows…" }
         Text {
             Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
-            visible: text !== ""
-            text: root.busy && !root.info.password ? "Waiting for Windows…" : root.error
-            color: root.busy ? Theme.faint : Theme.red; font.pixelSize: 12
+            visible: text !== "" && !root.busy
+            text: root.error
+            color: Theme.red; font.pixelSize: 12
         }
     }
 }

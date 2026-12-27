@@ -17,7 +17,7 @@ from PySide6.QtCore import Property, QAbstractListModel, QEvent, QModelIndex, QO
 from PySide6.QtGui import QGuiApplication, QKeyEvent
 
 import database as db
-from utils import alttitles, backup_manager, cardcache, nfo, r18, translate, health, hw_accelerator, media_probe, scraper, streaming
+from utils import alttitles, backup_manager, cardcache, nfo, r18, translate, health, hw_accelerator, media_probe, progress, scraper, streaming
 from PIL import Image, ImageOps
 
 from . import dvd_box, file_url, pick_folder, pick_image
@@ -125,6 +125,14 @@ def episode_row(e: dict) -> dict:
 GALLERY_DROP_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff", ".avif"}
 MATCH_SOURCES_LABEL = {"tmdb": "TMDB", "tmdbset": "TMDB collections", "tvmaze": "TVmaze", "omdb": "IMDb", "anilist": "AniList",
                        "mal": "MyAnimeList", "kitsu": "Kitsu", "tpdb": "ThePornDB", "r18": "r18.dev"}
+
+
+def _bg(label: str, work, name: str) -> None:
+    """work() on its own thread. When it takes more than a moment, a bar with `label` shows until it is done."""
+    def run():
+        with progress.soon(label):
+            work()
+    threading.Thread(target=run, daemon=True, name=name).start()
 
 
 def folder_favs() -> dict:
@@ -965,8 +973,8 @@ class Dashboard(QObject):
         self.hwnd = None                                       # the library window: Windows' sign-in prompt sits on it
         self._unlocked.connect(self._set_unlocked)
         self._jobs: dict[int, dict] = {}
+        self._soon: dict[int, dict] = {}
         self._progress.connect(self._on_progress)
-        from utils import progress
         progress.subscribe(self._progress.emit)
         try:
             from utils import applock
@@ -988,6 +996,15 @@ class Dashboard(QObject):
     @Slot("QVariantMap")
     def _on_progress(self, event: dict):
         jid = int(event["id"])
+        state = event.get("state")
+        if state == "soon":                              # shown only if it is still going in a moment
+            self._soon[jid] = event
+            QTimer.singleShot(int(event["after"] * 1000), lambda: self._on_progress({**event, "state": "running"}) if jid in self._soon else None)
+            return
+        if state == "gone":                              # a quick job: no "Done" after it
+            self._soon.pop(jid, None)
+            self._drop_job(jid)
+            return
         self._jobs[jid] = event
         if event.get("state") != "running":              # it stays a moment to show it finished, then goes
             QTimer.singleShot(1800 if event.get("state") == "done" else 4000, lambda: self._drop_job(jid))
@@ -1351,6 +1368,8 @@ class Dashboard(QObject):
     # folder (rel), name, its thumbnails, and when editing {slices: [{path, fx, fy} or {}]}: the generator opens on them
     folderArtReady = Signal(str, str, "QVariantList", "QVariantMap")
 
+    folderArtLoading = Signal(str, bool, int, int)       # folder, editing, thumbnails read, of how many (0: not known yet)
+
     @Slot(str, result=bool)
     def folderPictureMade(self, rel: str) -> bool:
         """Whether a folder's picture was generated here (so it can be edited)."""
@@ -1378,17 +1397,27 @@ class Dashboard(QObject):
             thumbs, name, was = [], rel, {}
 
             def add(p):
-                with Image.open(p) as im:
-                    im = ImageOps.exif_transpose(im)
-                    thumbs.append({"path": str(p), "url": file_url(p), "iw": im.width, "ih": im.height})
+                with Image.open(p) as im:                  # only its size: the picture itself is not decoded
+                    w, h = im.size
+                    if im.getexif().get(0x0112, 1) in (5, 6, 7, 8):       # stored on its side
+                        w, h = h, w
+                    thumbs.append({"path": str(p), "url": file_url(p), "iw": w, "ih": h})
+            self.folderArtLoading.emit(rel, edit, 0, 0)
+            said = time.monotonic()
             try:
-                for p in folder_art.candidates(db.list_media(tab), d["folder_path"], rel):
+                found = folder_art.candidates(db.list_media(tab), d["folder_path"], rel)
+                for n, p in enumerate(found, 1):
                     try:
                         add(p)
                     except (OSError, ValueError):
                         continue
+                    finally:
+                        if time.monotonic() - said > 0.1:
+                            said = time.monotonic()
+                            self.folderArtLoading.emit(rel, edit, n, len(found))
                 if edit and thumbs:
-                    name, slices = self._made_from(rel, folder_picture_path(tab, rel), d["folder_path"], [Path(t["path"]) for t in thumbs])
+                    name, slices = self._made_from(rel, folder_picture_path(tab, rel), d["folder_path"], [Path(t["path"]) for t in thumbs],
+                                                   lambda n, of: self.folderArtLoading.emit(rel, edit, n, of) if n % 10 == 0 else None)
                     for s in slices:                       # still there, but not what its title shows any more
                         if s and not any(t["path"] == s["path"] for t in thumbs):
                             add(s["path"])
@@ -1398,11 +1427,12 @@ class Dashboard(QObject):
             if thumbs:
                 self.folderArtReady.emit(rel, name, thumbs, was)
             else:
+                self.folderArtReady.emit(rel, "", [], {})
                 self.toast.emit(f"No thumbnails in {rel} yet")
         threading.Thread(target=run, daemon=True).start()
 
     @staticmethod
-    def _made_from(rel: str, pic: Path, root: str, thumbs: list[Path]) -> tuple[str, list[dict]]:
+    def _made_from(rel: str, pic: Path, root: str, thumbs: list[Path], step=lambda n, of: None) -> tuple[str, list[dict]]:
         """(name, [{path, fx, fy}, or {} for one that is gone]) of a generated picture."""
         from utils import folder_art
         how = folder_art.recipe(pic) or {}
@@ -1410,9 +1440,9 @@ class Dashboard(QObject):
                for p, fx, fy in how.get("slices", [])]
         gone = [n for n, s in enumerate(out) if not s]
         if not how:                                        # made before 2.2.1
-            out = folder_art.recover(pic, thumbs)
+            out = folder_art.recover(pic, thumbs, step=step)
         elif gone:                                         # moved or renamed since: found by what it shows
-            out = [a or b for a, b in zip(out, folder_art.recover(pic, thumbs, gone, len(out)))]
+            out = [a or b for a, b in zip(out, folder_art.recover(pic, thumbs, gone, len(out), step))]
         name = how["name"] if how else rel if folder_art.tagged(pic) else ""
         return name, [{"path": str(s[0]), "fx": s[1], "fy": s[2]} if s else {} for s in out]
 
@@ -1488,7 +1518,7 @@ class Dashboard(QObject):
                         self.libraryChanged.emit()
                 except Exception:
                     log.warning("adding %s", rel, exc_info=True)
-            threading.Thread(target=work, daemon=True, name="subfolder-scan").start()
+            _bg("Looking for videos in the folder", work, "subfolder-scan")
 
     @Slot(int, bool)
     def setTabLandscape(self, tab: int, on: bool):
@@ -1547,22 +1577,26 @@ class Dashboard(QObject):
 
         def find():
             try:
-                files = FolderIndex()
-                online = {d["id"] for d in db.list_directories() if d["id"] not in closed and os.path.isdir(d["folder_path"])}
-                cards = [c for c in db.list_library(None) if c["parent_directory_id"] in online and not c["key"].startswith("set:")]
-                bare = [(c["key"], it) for c in cards if not wide_picture(c, art_item(c), files) and (it := self._target(c["key"]))]
-                self._thumb_tried.update(k for k, _it in bare)
-                if not bare:
-                    self._thumb_asked = ""
-                    self.toast.emit("Every title has a thumbnail already")
-                    return
-                self.toast.emit(f"Making {len(bare)} thumbnail{'s' if len(bare) != 1 else ''} in the background")
-                self._thumb_asked = "making"
-                self._make_thumbs(bare)
+                with progress.soon("Looking for titles without a thumbnail"):
+                    look()
             except Exception as e:
                 self._thumb_asked = ""
                 log.warning("looking for missing thumbnails", exc_info=True)
                 self.toast.emit(f"Could not look for missing thumbnails: {e}")
+
+        def look():
+            files = FolderIndex()
+            online = {d["id"] for d in db.list_directories() if d["id"] not in closed and os.path.isdir(d["folder_path"])}
+            cards = [c for c in db.list_library(None) if c["parent_directory_id"] in online and not c["key"].startswith("set:")]
+            bare = [(c["key"], it) for c in cards if not wide_picture(c, art_item(c), files) and (it := self._target(c["key"]))]
+            self._thumb_tried.update(k for k, _it in bare)
+            if not bare:
+                self._thumb_asked = ""
+                self.toast.emit("Every title has a thumbnail already")
+                return
+            self.toast.emit(f"Making {len(bare)} thumbnail{'s' if len(bare) != 1 else ''} in the background")
+            self._thumb_asked = "making"
+            self._make_thumbs(bare)
         threading.Thread(target=find, daemon=True, name="thumb-check").start()
 
     def _thumbs_said(self, made: int, failed: int, no_mpv: bool) -> None:
@@ -1596,7 +1630,7 @@ class Dashboard(QObject):
 
     def _thumb_work(self):
         """Windows' own thumbnail where it has a good one; else a frame from the video (libmpv, started when first needed)."""
-        from utils import progress, shell_thumb
+        from utils import shell_thumb
         hp, no_mpv = None, False
         done = made = total = 0
         shown = time.monotonic()
@@ -1823,7 +1857,7 @@ class Dashboard(QObject):
 
     @Slot("QVariantList")
     def renameApply(self, rows):
-        from utils import progress, rename
+        from utils import rename
         rows = [dict(r) for r in rows if not dict(r).get("problem")]
         if not rows:
             return
@@ -1913,7 +1947,7 @@ class Dashboard(QObject):
                     self.toast.emit(f"Could not update: {e}")
             self.toast.emit(f"Updated {n} title{'s' if n != 1 else ''}" if n else "Nothing missing in the selection")
             self.libraryChanged.emit()
-        threading.Thread(target=work, daemon=True, name="fetch-selection").start()
+        _bg("Looking up missing details", work, "fetch-selection")
 
     # -- Undo: the last removal can be taken back for a few seconds
     def _offer_undo(self, message: str, undo):
@@ -1956,7 +1990,7 @@ class Dashboard(QObject):
                     self.boxArtChanged.emit(key)
             except Exception:
                 log.warning("episode guide for %s", key, exc_info=True)
-        threading.Thread(target=work, daemon=True, name="episode-guide").start()
+        _bg("Getting the episode guide", work, "episode-guide")
 
     def start(self):
         self._insights_visible = db.get_setting("show_insights") == "1"
@@ -1983,7 +2017,6 @@ class Dashboard(QObject):
             dpr = 1.0
 
         def work():
-            from utils import progress
             try:
                 t = time.perf_counter()
                 jobs = card_jobs(dpr)
@@ -2414,7 +2447,7 @@ class Dashboard(QObject):
                          name="match-apply").start()
 
     def _apply_parts(self, key: str, choices: dict, primary: str):
-        from utils import anilist, progress
+        from utils import anilist
         hits = self._match_hits.get(key) or {}
         if key.startswith("set:"):
             return self._apply_set_parts(key, choices, hits)
@@ -2614,7 +2647,7 @@ class Dashboard(QObject):
                 import version
                 out = {"version": upto, "page": version.RELEASES_PAGE, "versions": [], "error": "Could not reach GitHub for the release notes."}
             self.whatsNew.emit({**out, "mode": mode, "since": since})
-        threading.Thread(target=work, daemon=True, name="whats-new").start()
+        _bg("Getting the release notes", work, "whats-new")
 
     # -- actor pages: a cast member's photo, details from their site, and the titles they are in here
     @Slot(float, str, result="QVariantMap")
@@ -2788,7 +2821,7 @@ class Dashboard(QObject):
                 got = people.cached(to_pid)
                 self.actorReady.emit(to_pid, {**got, "facts": people.shown_facts(got.get("facts")), "photo": file_url(full) if full else ""})
                 self.libraryChanged.emit()
-            threading.Thread(target=work, daemon=True, name="actor-photo").start()
+            _bg("Getting the photo", work, "actor-photo")
         self.toast.emit(f"{to_name}: your choices are kept")
         self.libraryChanged.emit()
         return self.actorPage(to_pid, to_name)
@@ -2825,8 +2858,8 @@ class Dashboard(QObject):
         to_name = " ".join((to_name or name).split())
         self._merge_actor(pid, name, int(to_pid), to_name)
         if photo_url.startswith("https://") and not scraper.person_photo_path(to_pid).exists():
-            threading.Thread(target=lambda: (scraper.save_person_photos([{"id": to_pid, "name": to_name, "photo_url": photo_url}]),
-                                             self.libraryChanged.emit()), daemon=True, name="actor-photo").start()
+            _bg("Getting the photo", lambda: (scraper.save_person_photos([{"id": to_pid, "name": to_name, "photo_url": photo_url}]),
+                                                    self.libraryChanged.emit()), "actor-photo")
         self.toast.emit(f"{to_name} linked to {people.LABEL.get(people.source_of(int(to_pid)), 'their site')}")
         self.libraryChanged.emit()
         self.loadActor(int(to_pid), to_name, True)
@@ -2844,7 +2877,7 @@ class Dashboard(QObject):
             info = people.fetch(pid, name)
             full = people.shown_photo(pid)
             self.actorReady.emit(pid, {**info, "facts": people.shown_facts(info.get("facts")), "photo": file_url(full) if full else ""})
-        threading.Thread(target=work, daemon=True, name="actor").start()
+        _bg("Looking up the actor", work, "actor")
 
     # -- actors you add: to one title or many at once, with a photo you choose (shown wherever they appear)
     @Slot(str, result="QVariantList")
@@ -2870,8 +2903,8 @@ class Dashboard(QObject):
             return self.addActor(keys, name, role, photo)
         pid = db.canonical(round(pid))
         if photo_url.startswith("https://") and not photo:
-            threading.Thread(target=lambda: (scraper.save_person_photos([{"id": pid, "name": name, "photo_url": photo_url}]),
-                                             self.libraryChanged.emit()), daemon=True, name="actor-photo").start()
+            _bg("Getting the photo", lambda: (scraper.save_person_photos([{"id": pid, "name": name, "photo_url": photo_url}]),
+                                             self.libraryChanged.emit()), "actor-photo")
         owners = []
         for k in keys or []:
             for u in db.uuids_for(str(k)):
@@ -3177,8 +3210,7 @@ class Dashboard(QObject):
                 self.toast.emit(f"Could not apply the rules: {e}")
             self._refresh_insights()
             self.libraryChanged.emit()
-        self.toast.emit("Applying tag rules\u2026")
-        threading.Thread(target=work, daemon=True, name="tag-rules").start()
+        _bg("Working out tags", work, "tag-rules")
 
     @Slot(str, bool)
     def playFrom(self, key: str, from_start: bool):
@@ -3277,7 +3309,7 @@ class Dashboard(QObject):
                 self.toast.emit(f"{' and '.join(done).capitalize()} translated to English")
                 self.boxArtChanged.emit(key)                       # View More reads the title again
                 self.libraryChanged.emit()
-        threading.Thread(target=work, daemon=True, name="translate").start()
+        _bg("Translating", work, "translate")
 
     @Slot(str, str)
     def previewTranslation(self, token: str, text: str):
@@ -3334,7 +3366,7 @@ class Dashboard(QObject):
         def work():
             n = nfo.write_many(db.list_media(dir_id))
             self.toast.emit(f"Made {n} .nfo file{'s' if n != 1 else ''}" if n else "Every film here has a .nfo already")
-        threading.Thread(target=work, daemon=True, name="nfo-files").start()
+        _bg("Making .nfo files", work, "nfo-files")
 
     @Slot(str)
     def rewriteNfo(self, key: str):
@@ -3357,7 +3389,7 @@ class Dashboard(QObject):
         def work():
             n = nfo.rewrite_many(db.list_media(dir_id))
             self.toast.emit(f"Reset {n} .nfo file{'s' if n != 1 else ''}; the old ones are in MediaVault's backups")
-        threading.Thread(target=work, daemon=True, name="nfo-rewrite").start()
+        _bg("Resetting .nfo files", work, "nfo-rewrite")
 
     @Slot(str)
     def openNfo(self, key: str):
@@ -3381,7 +3413,7 @@ class Dashboard(QObject):
             self.toast.emit("Details read from the .nfo" + (f" \u00B7 in {' '.join(n['set'].split())}" if n.get("set") else ""))
             self.boxArtChanged.emit(key)
             self.libraryChanged.emit()
-        threading.Thread(target=work, daemon=True, name="read-nfo").start()
+        _bg("Reading the .nfo", work, "read-nfo")
 
     @Slot(str, str)
     def setEpisodeTitle(self, key: str, text: str):
@@ -3450,7 +3482,7 @@ class Dashboard(QObject):
         tracks = subtitles.tracks_in(item)
         if tracks is None and item.get("file_tags") and key not in self._subs_asked:       # read by 2.0.0, before subtitles were
             self._subs_asked.add(key)
-            threading.Thread(target=self._read_subtitles, args=(key, item), daemon=True, name="read-subtitles").start()
+            _bg("Looking for subtitles in the video", lambda: self._read_subtitles(key, item), "read-subtitles")
         name = lambda lang: subtitles.LANGUAGES.get(lang, "Unknown language")           # noqa: E731
         rows = [{"label": name(f["lang"]) + (" (forced)" if f["forced"] else ""), "path": f["path"], "lang": f["lang"],
                  "detail": ("Downloaded" if f["where"] == scraper.ASSET_DIR else f"In {f['where']}" if f["where"] else "Beside the video") + " \u00B7 " + os.path.splitext(f["name"])[1][1:].upper()}
@@ -3904,7 +3936,6 @@ class Dashboard(QObject):
             return
 
         def work():
-            from utils import progress
             d = scraper.gallery_dir(item)
             n, stamp = 0, int(time.time() * 1000)
             with progress.task("Adding Gallery images", total=len(paths)) as t:
@@ -3939,7 +3970,6 @@ class Dashboard(QObject):
             if not got["urls"]:
                 self.toast.emit("That page has no images to import")
                 return
-            from utils import progress
             d = scraper.gallery_dir(item)
             n, stamp = 0, int(time.time() * 1000)
             with progress.task("Importing Gallery images", total=len(got["urls"])) as t:
@@ -4196,7 +4226,7 @@ class Dashboard(QObject):
             n = sum(retag(d) for d in db.list_directories() if dir_id < 0 or d["id"] == dir_id)
             self.toast.emit(f"Tagged {n} title{'s' if n != 1 else ''} from their folders and file names")
             self.libraryChanged.emit()
-        threading.Thread(target=work, daemon=True, name="retag").start()
+        _bg("Working out tags", work, "retag")
 
     @Slot(int, str)
     def setScrapeParts(self, dir_id: int, parts: str):
@@ -4220,7 +4250,7 @@ class Dashboard(QObject):
             return
 
         def work():
-            from utils import cleanup, progress
+            from utils import cleanup
             label = "Cleaning up unused artwork" if mode == "unused" else "Clearing artwork"
             with progress.task(label) as t:
                 n, freed = cleanup.run(mode, keep_own, step=lambda i, total: t.update(done=i, total=total))
@@ -4260,7 +4290,7 @@ class Dashboard(QObject):
             self.toast.emit(f"Downloaded images again for {n} title{'s' if n != 1 else ''}")
             self.libraryChanged.emit()
         self.toast.emit("Downloading covers and Gallery images again\u2026")
-        threading.Thread(target=work, daemon=True, name="redownload-images").start()
+        _bg("Downloading images again", work, "redownload-images")
 
     @Slot(int)
     def fetchMissing(self, dir_id: int):
@@ -4281,7 +4311,7 @@ class Dashboard(QObject):
                 self.toast.emit(f"Could not update: {e}")
             self.libraryChanged.emit()
         self.toast.emit(f"Looking for missing details in {directory['tab_name']}\u2026")
-        threading.Thread(target=work, daemon=True, name="fetch-missing").start()
+        _bg("Looking up missing details", work, "fetch-missing")
 
     @Slot()
     def pickFolder(self):
@@ -4352,7 +4382,11 @@ class Dashboard(QObject):
                 if kind:
                     self.placesReady.emit({"kind": kind, "busy": True})
                 try:
-                    work()
+                    if kind:
+                        work()                          # its window shows a circle
+                    else:
+                        with progress.soon("Working on your backup"):
+                            work()
                 except Exception as e:
                     log.exception(what)
                     said = f"Could not {what}: {e}"
@@ -4379,7 +4413,6 @@ class Dashboard(QObject):
                 return
 
             def work():
-                from utils import progress
                 with progress.task("Saving your library to a file") as t:
                     n = backup_manager.export_portable(dest, step=lambda name: t.step(detail=name))
                 self.toast.emit(f"Saved with {n['files']} pictures, {n['bytes'] / 2 ** 20:.0f} MB")
@@ -4491,7 +4524,7 @@ class Dashboard(QObject):
                 left = [str(e)]
             self.toast.emit("Everything is installed. Restart MediaVault." if not left
                             else "Still missing: " + ", ".join(left) + ". See setup.log.")
-        threading.Thread(target=work, daemon=True, name="runtime").start()
+        _bg("Installing what is missing", work, "runtime")
 
     @Slot()
     def installShader(self):
@@ -4504,7 +4537,7 @@ class Dashboard(QObject):
             except Exception as e:
                 log.exception("shader download")
                 self.toast.emit(f"Could not download the shader: {e}")
-        threading.Thread(target=work, daemon=True, name="shader").start()
+        _bg("Downloading the shader", work, "shader")
 
     @Slot()
     def checkUpdates(self):
@@ -4552,8 +4585,7 @@ class Dashboard(QObject):
                 log.exception("component update")
                 self.toast.emit(f"Could not update: {e}")
             self.componentsChecked.emit(components.check(components.inventory(), log.warning))
-        self.toast.emit("Downloading\u2026")
-        threading.Thread(target=work, daemon=True, name="component-update").start()
+        _bg("Updating", work, "component-update")
 
     @Slot(str, str)
     def installAppUpdate(self, url: str, name: str):
@@ -4616,7 +4648,7 @@ class Dashboard(QObject):
                 log.exception("rollback")
                 self.toast.emit(f"Could not roll back: {e}")
             self.componentsChecked.emit(components.check(components.inventory(), log.warning))
-        threading.Thread(target=work, daemon=True, name="rollback").start()
+        _bg("Rolling back", work, "rollback")
 
     @Slot()
     def windowClosing(self):
@@ -4732,7 +4764,7 @@ class Dashboard(QObject):
                 self.toast.emit(f"Could not install: {e}")
             self.streamChanged.emit()
         self.toast.emit("Installing AirPlay and Chromecast support\u2026")
-        threading.Thread(target=work, daemon=True, name="cast-install").start()
+        _bg("Installing AirPlay and Chromecast support", work, "cast-install")
 
     @Slot()
     def findDevices(self):
@@ -4815,7 +4847,7 @@ class Dashboard(QObject):
             except Exception as e:
                 log.exception("cast")
                 self.toast.emit(f"Could not play on {name}: {e}")
-        threading.Thread(target=work, daemon=True, name="cast").start()
+        _bg("Connecting to the device", work, "cast")
 
     @Slot(str, str)
     def castKey(self, device_id: str, key: str):

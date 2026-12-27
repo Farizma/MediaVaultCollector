@@ -935,6 +935,7 @@ class Dashboard(QObject):
         self._thumbs: list = []
         self._thumb_lock = threading.Lock()       # the thumbnail queue: title -> item, the titles looked at this session
         self._thumb_todo, self._thumb_busy, self._thumb_tried, self._thumb_swept = {}, False, set(), None
+        self._thumb_asked = ""                    # "looking" / "making": Generate thumbnails for all: say how it went when it is done
         # a burst of changes (a scan adding files, the folder watcher) becomes one refresh, not one per event
         self._reload_soon = QTimer(self)
         self._reload_soon.setSingleShot(True)
@@ -1328,7 +1329,7 @@ class Dashboard(QObject):
             return
 
         def run():
-            path = pick_image(os.path.join(d["folder_path"], rel), f"Choose a picture for {rel}")
+            path = pick_image(os.path.join(d["folder_path"], rel), f"Choose a cover for {rel}")
             if path:
                 self.folderPicturePicked.emit(rel, file_url(path, bust=False), path)
         QTimer.singleShot(0, run)
@@ -1427,7 +1428,7 @@ class Dashboard(QObject):
                 raise ValueError("none of the thumbnails could be read")
         except Exception as e:
             log.warning("folder picture for %s: %s", rel, e)
-            self.toast.emit(f"Could not make the picture: {e}")
+            self.toast.emit(f"Could not make the cover: {e}")
             return
         self._refresh_subtabs()
 
@@ -1534,6 +1535,43 @@ class Dashboard(QObject):
                 log.warning("looking for missing thumbnails", exc_info=True)
         threading.Thread(target=find, daemon=True, name="thumb-check").start()
 
+    @Slot()
+    def thumbnailsForAll(self):
+        """Settings: every title of the library with no wide picture gets a thumbnail, whatever its tab's layout, and
+        ones that failed earlier are tried again. Folders that are offline and closed private tabs are left out."""
+        if self._thumb_asked:
+            self.toast.emit("Thumbnails are being made already")
+            return
+        self._thumb_asked = "looking"
+        closed = self.private_closed()
+
+        def find():
+            try:
+                files = FolderIndex()
+                online = {d["id"] for d in db.list_directories() if d["id"] not in closed and os.path.isdir(d["folder_path"])}
+                cards = [c for c in db.list_library(None) if c["parent_directory_id"] in online and not c["key"].startswith("set:")]
+                bare = [(c["key"], it) for c in cards if not wide_picture(c, art_item(c), files) and (it := self._target(c["key"]))]
+                self._thumb_tried.update(k for k, _it in bare)
+                if not bare:
+                    self._thumb_asked = ""
+                    self.toast.emit("Every title has a thumbnail already")
+                    return
+                self.toast.emit(f"Making {len(bare)} thumbnail{'s' if len(bare) != 1 else ''} in the background")
+                self._thumb_asked = "making"
+                self._make_thumbs(bare)
+            except Exception as e:
+                self._thumb_asked = ""
+                log.warning("looking for missing thumbnails", exc_info=True)
+                self.toast.emit(f"Could not look for missing thumbnails: {e}")
+        threading.Thread(target=find, daemon=True, name="thumb-check").start()
+
+    def _thumbs_said(self, made: int, failed: int) -> None:
+        """How Generate thumbnails for all went (nothing for the ones made by themselves)."""
+        if self._thumb_asked == "making":
+            self._thumb_asked = ""
+            self.toast.emit(f"{made} thumbnail{'s' if made != 1 else ''} made"
+                            + (f". {failed} video{'s' if failed != 1 else ''} could not be read" if failed else ""))
+
     def _make_thumbs(self, items: list, first: bool = False):
         """[(key, item)]: a frame from each video as its thumbnail, in the background, one queue for everyone who asks.
         first: before what is waiting. The library refreshes every few seconds, so they show as they are made."""
@@ -1563,8 +1601,11 @@ class Dashboard(QObject):
             log.info("no libmpv: Landscape thumbnails are not made from the videos")
             with self._thumb_lock:
                 self._thumb_todo, self._thumb_busy = {}, False
+            if self._thumb_asked == "making":
+                self._thumb_asked = ""
+                self.toast.emit("Thumbnails need libmpv: Settings \u203A About \u203A Updates installs it")
             return
-        done = made = 0
+        done = made = total = 0
         shown = time.monotonic()
         try:
             with progress.task("Making thumbnails", total=len(self._thumb_todo)) as t:
@@ -1583,6 +1624,7 @@ class Dashboard(QObject):
                         if frame is not None:
                             scraper.save_webp(frame, scraper.thumb_path(art_item({**it, "key": key})), box=scraper.THUMB_BOX)
                             made += 1
+                            total += 1
                     except Exception:
                         log.warning("thumbnail for %s", it["title"], exc_info=True)
                     if made and time.monotonic() - shown > 3:
@@ -1596,6 +1638,7 @@ class Dashboard(QObject):
             hp.close()
         if made:
             self.libraryChanged.emit()
+        self._thumbs_said(total, done - total)
 
     @Slot(bool)
     def setShelf(self, on: bool):

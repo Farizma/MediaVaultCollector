@@ -1697,11 +1697,11 @@ Item {
             Repeater {
                 model: [
                     { t: "Open", show: true, f: function() { dash.openFolder(folderMenu.info.rel) } },
-                    { t: "Edit the picture\u2026", show: folderMenu.made, f: function() { Backend.editFolderPicture(folderMenu.info.rel) } },
-                    { t: folderMenu.has ? "Replace the picture\u2026" : "Choose a picture\u2026", show: folderMenu.info.kind === "folder", f: function() { Backend.pickFolderPicture(folderMenu.info.rel) } },
-                    { t: folderMenu.has ? "Generate a new picture\u2026" : "Generate a picture\u2026", show: folderMenu.info.kind === "folder",
+                    { t: "Edit cover\u2026", show: folderMenu.made, f: function() { Backend.editFolderPicture(folderMenu.info.rel) } },
+                    { t: folderMenu.has ? "Replace cover\u2026" : "Choose cover\u2026", show: folderMenu.info.kind === "folder", f: function() { Backend.pickFolderPicture(folderMenu.info.rel) } },
+                    { t: folderMenu.has ? "Generate new cover\u2026" : "Generate cover\u2026", show: folderMenu.info.kind === "folder",
                       f: function() { Backend.generateFolderPicture(folderMenu.info.rel) } },
-                    { t: "Remove the picture", show: folderMenu.info.kind === "folder" && folderMenu.has,
+                    { t: "Remove cover", show: folderMenu.info.kind === "folder" && folderMenu.has,
                       f: function() { Backend.clearFolderPicture(folderMenu.info.rel) } },
                     { t: folderMenu.info.fav ? "Unpin from the front" : "Pin to the front", show: folderMenu.info.kind === "folder",
                       f: function() { Backend.toggleFolderFav(folderMenu.info.rel) } }

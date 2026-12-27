@@ -46,8 +46,8 @@ or take it again any time from Settings › About › Help.
 ### Library
 - **Tabs per folder**, renamable and draggable, with optional subtabs from subfolders and folder-card tabs.
   A tab inside another tab's folder takes over its files.
-- **Folder pictures:** on a folder-card tab, choose your own 16:9 picture for a folder, or right-click it ›
-  *Generate a picture*: four of its thumbnails side by side, each dragged into place, with an optional banner title.
+- **Folder covers:** on a folder-card tab, right-click a folder to choose your own 16:9 cover, or open the *cover generator*:
+  one to six of its thumbnails side by side, in any order, each dragged into place, with an optional banner title.
 - **Spotlight** (Ctrl+K): titles from every tab as you type, plus actors, genres, studios and tags. Its **Search page**
   combines filters (include or leave out), years, quality, with or without subtitles, and its own sorting.
 - **Automatic tags** from folders and file names, from what the video really is (4K, HDR10, HEVC, 5.1, 60 fps) and from the
@@ -62,7 +62,7 @@ or take it again any time from Settings › About › Help.
 - **Mouse:** the side buttons go back and forward; hold the wheel down and move to scroll.
 - **Pictures** in JPG, PNG, WebP, AVIF, BMP and TIFF.
 
-![Generating a folder picture](docs/images/folder-picture.png)
+![The cover generator](docs/images/folder-picture.png)
 
 ### View More
 - A **3D DVD box** you can spin and zoom, with front, spine, back and disc art. Scraped art first; yours always wins.

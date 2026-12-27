@@ -7,7 +7,7 @@ import QtQuick.Controls
 
 Sheet {
     id: art
-    title: editing ? "Edit the picture" : "Generate a picture"
+    title: editing ? "Cover generator \u00B7 Edit cover" : "Cover generator"
     sub: (gone === 0 ? "" : gone === 1 ? "One thumbnail is no longer there, so another took its place. " : gone + " thumbnails are no longer there, so others took their place. ")
         + "Click a slice, then a thumbnail below to put it there. Drag a slice to choose the part that shows."
     property bool editing: false                // a picture made here before, opened as it was
@@ -261,7 +261,7 @@ Sheet {
             spacing: 6
             Text { text: "Banner title"; color: Theme.text; font.pixelSize: 13; font.weight: Font.Bold }
             Field { id: field; width: parent.width; placeholderText: "Leave empty for no banner"; onAccepted: art.save() }
-            Text { text: "Shown bottom right on the picture. Leave it empty for no banner."; color: Theme.faint; font.pixelSize: 11 }
+            Text { text: "Shown bottom right on the cover. Leave it empty for no banner."; color: Theme.faint; font.pixelSize: 11 }
         }
         Item {
             width: parent.width; height: buttons.height

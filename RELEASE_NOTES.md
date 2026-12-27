@@ -4,12 +4,15 @@
 or download `MediaVault_v2.2.1_setup.exe` below.
 
 ### 2.2.1
-- **Edit a generated folder picture.** Right-click a folder › *Edit the picture…* opens the generator with the picture as you
-  made it: the same thumbnails, where you dragged them, and its title. Pictures made before this version can be edited
+- **The folder picture generator is now the Cover generator**, and the right-click menu says *cover* throughout.
+- **Edit a generated cover.** Right-click a folder › *Edit cover…* opens the generator with the cover as you
+  made it: the same thumbnails, where you dragged them, and its title. Covers made before this version can be edited
   too: MediaVault finds which thumbnails they came from.
-- **Replace a folder's picture** from the same menu, with a file of yours or a newly generated one, without removing it first.
-- **Picture generator: choose the order and the number of slices.** Under each slice are two arrows to move it left or right, and
+- **Replace a folder's cover** from the same menu, with a file of yours or a newly generated one, without removing it first.
+- **Cover generator: choose the order and the number of slices.** Under each slice are two arrows to move it left or right, and
   a grip to drag it over the others. Use one to six slices with − and +. The window is now only as high as what is in it.
+- **Generate thumbnails for all:** a new button in Settings › Library › Folders finds every title without a thumbnail, in every
+  tab, and makes one from its video. A bar shows how far it is, and it pauses while a video plays.
 - **Folder card sizes in steps.** Each stop on the slider is one more or one fewer card per row. The cards fill the page, so the
   gaps are the same at every size.
 - **Fixed: the page moved while you changed the size** of folder cards, and a tab of folder cards could open scrolled down.

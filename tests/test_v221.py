@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -63,6 +64,45 @@ def photo(path, seed, size=(960, 540)):
     im.putdata([tuple(rnd.randrange(256) for _ in range(3)) for _ in range(24 * 14)])
     im.resize(size, Image.Resampling.BICUBIC).filter(ImageFilter.GaussianBlur(4)).save(path, quality=88)
     return Path(path)
+
+
+import database as db  # noqa: E402
+from tests import test_v211  # noqa: E402
+
+
+class ThumbnailsForAllTests(unittest.TestCase):
+    setUp, clip = test_v211.ThumbnailTests.setUp, test_v211.ThumbnailTests.clip
+    run_threads = test_v211.ThumbnailTests.run_threads
+
+    def test_every_title_whatever_its_layout(self):
+        db.set_hidden("landscape_dirs", [])                     # DVD cases: nothing is made by itself
+        said = []
+        self.d.toast.connect(said.append)
+        self.d.reload()
+        self.run_threads()
+        self.assertEqual(self.opened, [])
+        real = self.player.open.side_effect
+        self.player.open.side_effect = lambda p: real(p) and "Ben 2" not in p          # one that cannot be read
+        self.d.thumbnailsForAll()
+        self.d.thumbnailsForAll()                               # a second click starts nothing
+        self.run_threads()
+        self.assertEqual(sorted(self.opened), ["Ana 1", "Ana 2", "Ben 1", "Ben 2"])
+        self.assertEqual(said, ["Thumbnails are being made already", "Making 4 thumbnails in the background",
+                                "3 thumbnails made. 1 video could not be read"])
+        self.player.open.side_effect = real
+        self.d.thumbnailsForAll()                               # only the one still missing, tried again
+        self.run_threads()
+        self.assertEqual(self.opened[4:], ["Ben 2"])
+        self.d.thumbnailsForAll()
+        self.run_threads()
+        self.assertEqual((len(self.opened), said[-1]), (5, "Every title has a thumbnail already"))
+
+    def test_closed_private_tabs_are_left_out(self):
+        db.set_hidden("landscape_dirs", [])
+        with mock.patch.object(self.d, "private_closed", return_value={self.did}):
+            self.d.thumbnailsForAll()
+            self.run_threads()
+        self.assertEqual(self.opened, [])
 
 
 class FolderPageTests(unittest.TestCase):

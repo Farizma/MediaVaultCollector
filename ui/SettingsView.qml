@@ -810,6 +810,15 @@ Item {
                         onToggled: { Backend.toggleHidden("recent_dirs", "-1"); Backend.reload() }
                     }
 
+                    Caption { text: "THUMBNAILS"; Layout.topMargin: 10 }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 14
+                        Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.muted; font.pixelSize: 12
+                            text: "Looks through the whole library and takes a frame from every video that has no wide picture yet. Pictures you already have stay as they are." }
+                        GlassButton { small: true; label: "Generate thumbnails for all"; onClicked: Backend.thumbnailsForAll() }
+                    }
+
                     Caption { text: "STORAGE"; Layout.topMargin: 10 }
                     ColumnLayout {
                         id: storage

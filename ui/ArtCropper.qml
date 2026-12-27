@@ -21,7 +21,7 @@ Item {
     property real shown: 0
     readonly property real aspect: face === "spine" ? 60 / 810 : face === "disc" ? 1 : face === "folder" ? 16 / 9 : 135 / 190
     readonly property string faceName: ({ front: "front cover", back: "back cover", spine: "spine", disc: "disc",
-                                          folder: "picture" })[face] || face
+                                          folder: "cover" })[face] || face
     readonly property bool canFit: face === "folder"
     // zoomed out as far as the whole picture fitting the frame (folder pictures), else just covering it
     readonly property real minZoom: canFit ? Math.min(1, img.contain / Math.max(0.0001, img.cover)) : 1

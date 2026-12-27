@@ -1565,12 +1565,13 @@ class Dashboard(QObject):
                 self.toast.emit(f"Could not look for missing thumbnails: {e}")
         threading.Thread(target=find, daemon=True, name="thumb-check").start()
 
-    def _thumbs_said(self, made: int, failed: int) -> None:
+    def _thumbs_said(self, made: int, failed: int, no_mpv: bool) -> None:
         """How Generate thumbnails for all went (nothing for the ones made by themselves)."""
         if self._thumb_asked == "making":
             self._thumb_asked = ""
             self.toast.emit(f"{made} thumbnail{'s' if made != 1 else ''} made"
-                            + (f". {failed} video{'s' if failed != 1 else ''} could not be read" if failed else ""))
+                            + (f". {failed} video{'s' if failed != 1 else ''} could not be read" if failed else "")
+                            + (" (libmpv is missing: Settings \u203A About \u203A Updates)" if failed and no_mpv else ""))
 
     def _make_thumbs(self, items: list, first: bool = False):
         """[(key, item)]: a frame from each video as its thumbnail, in the background, one queue for everyone who asks.
@@ -1594,17 +1595,9 @@ class Dashboard(QObject):
             return key, self._thumb_todo.pop(key)
 
     def _thumb_work(self):
-        from utils import progress
-        try:
-            hp = media_probe.HeadlessPlayer()
-        except Exception:
-            log.info("no libmpv: Landscape thumbnails are not made from the videos")
-            with self._thumb_lock:
-                self._thumb_todo, self._thumb_busy = {}, False
-            if self._thumb_asked == "making":
-                self._thumb_asked = ""
-                self.toast.emit("Thumbnails need libmpv: Settings \u203A About \u203A Updates installs it")
-            return
+        """Windows' own thumbnail where it has a good one; else a frame from the video (libmpv, started when first needed)."""
+        from utils import progress, shell_thumb
+        hp, no_mpv = None, False
         done = made = total = 0
         shown = time.monotonic()
         try:
@@ -1617,10 +1610,16 @@ class Dashboard(QObject):
                     t.step(detail=it["title"])
                     done += 1
                     try:
-                        if not hp.open(it["file_path"]):
-                            continue
-                        dur = it["duration"] or hp.info().get("duration") or 0
-                        frame = hp.frame_at(min(dur * 0.2, 600) if dur else 30)
+                        frame = shell_thumb.get(it["file_path"])
+                        if frame is None and hp is None and not no_mpv:
+                            try:
+                                hp = media_probe.HeadlessPlayer()
+                            except Exception:
+                                no_mpv = True
+                                log.info("no libmpv: only the thumbnails Windows has")
+                        if frame is None and hp and hp.open(it["file_path"]):
+                            dur = it["duration"] or hp.info().get("duration") or 0
+                            frame = hp.frame_at(min(dur * 0.2, 600) if dur else 30)
                         if frame is not None:
                             scraper.save_webp(frame, scraper.thumb_path(art_item({**it, "key": key})), box=scraper.THUMB_BOX)
                             made += 1
@@ -1635,10 +1634,11 @@ class Dashboard(QObject):
             with self._thumb_lock:
                 self._thumb_busy = False
         finally:
-            hp.close()
+            if hp:
+                hp.close()
         if made:
             self.libraryChanged.emit()
-        self._thumbs_said(total, done - total)
+        self._thumbs_said(total, done - total, no_mpv)
 
     @Slot(bool)
     def setShelf(self, on: bool):

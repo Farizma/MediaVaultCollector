@@ -12,7 +12,9 @@ or download `MediaVault_v2.2.1_setup.exe` below.
 - **Cover generator: choose the order and the number of slices.** Under each slice are two arrows to move it left or right, and
   a grip to drag it over the others. Use one to six slices with − and +. The window is now only as high as what is in it.
 - **Generate thumbnails for all:** a new button in Settings › Library › Folders finds every title without a thumbnail, in every
-  tab, and makes one from its video. A bar shows how far it is, and it pauses while a video plays.
+  tab, and gives it one. A bar shows how far it is, and it pauses while a video plays.
+- **Thumbnails use the one Windows already shows** in File Explorer, so most videos no longer have to be opened. MediaVault takes
+  its own frame when Windows has none, or only a small, black or upright one.
 - **Folder card sizes in steps.** Each stop on the slider is one more or one fewer card per row. The cards fill the page, so the
   gaps are the same at every size.
 - **Fixed: the page moved while you changed the size** of folder cards, and a tab of folder cards could open scrolled down.

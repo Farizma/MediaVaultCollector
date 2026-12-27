@@ -105,6 +105,54 @@ class ThumbnailsForAllTests(unittest.TestCase):
         self.assertEqual(self.opened, [])
 
 
+class WindowsThumbnailTests(unittest.TestCase):
+    def test_only_good_ones_are_used(self):
+        from PIL import Image
+        from utils import shell_thumb
+        good = Image.open(photo(Path(tempfile.mkdtemp()) / "a.webp", 1))
+        self.assertTrue(shell_thumb.usable(good))
+        self.assertFalse(shell_thumb.usable(good.resize((256, 144))))                 # Explorer's small one
+        self.assertFalse(shell_thumb.usable(good.resize((500, 740))))                 # a poster saved in the file
+        self.assertFalse(shell_thumb.usable(Image.new("RGB", (960, 540), (2, 2, 2))))
+        self.assertFalse(shell_thumb.usable(Image.new("RGB", (960, 540), "white")))
+
+    def test_the_video_is_opened_only_without_one(self):
+        from PIL import Image
+        got = Image.open(photo(Path(tempfile.mkdtemp()) / "a.webp", 1))
+        t = ThumbnailsForAllTests("test_every_title_whatever_its_layout")
+        t.setUp()
+        self.addCleanup(t.doCleanups)
+        with mock.patch("utils.shell_thumb.get", side_effect=lambda p: got if "Ana" in p else None):
+            t.d.thumbnailsForAll()
+            t.run_threads()
+        self.assertEqual(sorted(t.opened), ["Ben 1", "Ben 2"])
+        from utils import scraper
+        self.assertTrue(all(scraper.thumb_path(db.get_media(k)).exists() for k in t.keys))
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows' own thumbnails")
+    def test_real_windows(self):
+        import shutil
+        import time
+        from PIL import Image
+        from utils import shell_thumb
+        d = Path(tempfile.mkdtemp())
+        im = Image.new("RGB", (1920, 1080), (200, 30, 30))
+        im.paste((20, 40, 220), (960, 0, 1920, 1080))
+        im.save(d / "p.png")
+        got = shell_thumb.get(str(d / "p.png"))
+        self.assertEqual(got.size, (960, 540))
+        self.assertGreater(got.getpixel((100, 100))[0], 150)                           # red left, blue right: not swapped
+        self.assertGreater(got.getpixel((860, 400))[2], 150)
+        (d / "junk.mp4").write_bytes(b"not a video")
+        self.assertIsNone(shell_thumb.get(str(d / "junk.mp4")))
+        self.assertIsNone(shell_thumb.get(str(d / "missing.mp4")))
+        shutil.copy(ROOT / "tests" / "data" / "clip.mp4", d / "clip.mp4")
+        for turn in ("first", "again"):
+            t = time.perf_counter()
+            got = shell_thumb.get(str(d / "clip.mp4"))
+            print(f"WINTHUMB video {turn}: {got and got.size} in {time.perf_counter() - t:.3f} s")
+
+
 class FolderPageTests(unittest.TestCase):
     def test_going_to_the_top_works_on_an_empty_list(self):
         """Qt's positionViewAtBeginning stops at the header's bottom when the list is empty: only toTop() may call it."""

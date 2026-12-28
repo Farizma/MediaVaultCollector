@@ -116,6 +116,16 @@ class NextTests(Base):
         s = app.resolve(b)                                  # it starts: off the queue; last in the list, so nothing after
         self.assertEqual((self.q.count, s.next_path), (0, None))
 
+    def test_the_card_shows_the_episodes_own_still(self):
+        from utils import cardcache, scraper
+        a, b = (self.film(f"Harbour/Harbour S01E0{n}", media_type="show") for n in (1, 2))
+        app = self.app()
+        self.assertEqual((app.resolve(a).next_path, app.resolve(a).next_thumb), (b, ""))         # no picture yet
+        for p in (scraper.thumb_path(db.get_media_by_path(b)), scraper.still_path(db.get_media_by_path(b))):
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b"x")
+            self.assertEqual(os.path.basename(cardcache.local_path(app.resolve(a).next_thumb)), p.name)      # the series', then its own
+
     def test_autoplay_in_a_folder_outside_the_library(self):
         for n in ("Trip 10.ts", "Trip 2.MP4", "notes.txt"):
             Path(self.dir, n).touch()

@@ -32,16 +32,19 @@ class PlayQueue(QAbstractListModel):
             return None
         row = self._rows[index.row()]
         if role == self.THUMB and row["thumb"] is None:       # looked up when the row is first drawn
-            row["thumb"] = self._thumb(row["item"])
+            row["thumb"] = self.thumb(row["item"])
         return row.get({self.TITLE: "title", self.META: "meta", self.THUMB: "thumb"}.get(role, ""))
 
     @staticmethod
-    def _thumb(item) -> str:
+    def thumb(item) -> str:
+        """A wide picture of a title: an episode's own still first, a cover if there is nothing wide."""
         if not item:
             return ""
         from .dashboard import FolderIndex, wide_picture
         files = FolderIndex()
-        p = wide_picture({**item, "key": item["uuid"]}, item, files) or scraper.cover_path(item, files.has)
+        p = scraper.still_path(item)
+        if not files.has(p):
+            p = wide_picture({**item, "key": item["uuid"]}, item, files) or scraper.cover_path(item, files.has)
         return files.card(p) if files.has(p) else ""
 
     @staticmethod

@@ -1,7 +1,13 @@
-## MediaVault Collector 2.3.0
+## MediaVault Collector 2.3.1
 
 **Install or update:** Settings › About › Updates › Download & install (it installs inside the app and reopens),
-or download `MediaVault_v2.3.0_setup.exe` below.
+or download `MediaVault_v2.3.1_setup.exe` below.
+
+### 2.3.1
+- **Up Next no longer shrinks what you are watching.** The video stays full size to its last second, and a card with the next one's
+  thumbnail, title and countdown springs in from the right to the bottom corner. Click it or press Enter to play it at once.
+- The controls and the queue stay usable while the card is there; it moves up to make room for them.
+- An episode shows its own picture there and in the queue, when it has one.
 
 ### 2.3.0
 - **A queue.** The new *Queue* button opens it on the right of the library. Drag videos in from the grid, the shelf or the rows

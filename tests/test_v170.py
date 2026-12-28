@@ -42,9 +42,6 @@ class FakeCore:
     def set_paused(self, p):
         self.paused = p
 
-    def set_shrink(self, v):
-        pass
-
     def chapters(self):
         return []
 

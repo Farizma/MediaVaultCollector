@@ -383,6 +383,7 @@ class App:
         if not nxt and self.engine.at_end == "next":
             nxt, kind = self._following(s), "video"
         (s.next_path, s.next_title), s.next_kind = nxt or (None, ""), kind
+        s.next_thumb = self.queue.thumb(self.db.get_media_by_path(s.next_path)) if nxt else ""
 
     def _following(self, s):
         """(path, title) of the video after this one in the list it was started from, or else in its folder."""

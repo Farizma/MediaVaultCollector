@@ -3,6 +3,7 @@
 // shortcut: the glass is translucent, not blurred: the video lives in another native window,
 // so a Qt blur cannot sample it.
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Window
@@ -62,7 +63,6 @@ Window {
         property var castList: []
         Connections { target: Backend; function onDevicesFound(list) { root.castList = list } }
         readonly property bool cropping: (win.st.snapshot || "") !== ""
-        readonly property bool shrunk: (win.st.autoplayLeft || 0) > 0
         readonly property bool pip: win.st.pip === true
         // the button a pop-up belongs to: it grows out of that button and shrinks back into it
         property real originX: 0
@@ -205,7 +205,7 @@ Window {
 
         // ---------------------------------------------------------------- top: no band, just the controls over the picture
         // (the title carries a soft shadow so it reads on any frame); they drop in with a gentle spring
-        readonly property bool hudOn: controlsOn && !cropping && !shrunk && !pip
+        readonly property bool hudOn: controlsOn && !cropping && !pip
         Item {
             id: top
             anchors { left: parent.left; right: parent.right; top: parent.top }
@@ -459,13 +459,80 @@ Window {
             width: Math.min(340, parent.width - 32)
             x: parent.width - (width + bar.anchors.margins) * shown
             y: 84
-            height: Math.max(180, bar.y - y - 14)
+            height: Math.max(180, (nextUp.on ? nextUp.y : bar.y) - y - 14)     // Up Next comes in under it
+            Behavior on height { NumberAnimation { duration: 200 * Theme.motion; easing.type: Easing.OutCubic } }
             color: Theme.hud
             canPlay: win.st.ended === true
             emptyText: "Add videos from the library, or drop video files here."
             onMoved: root.poke()
             onHideAsked: root.showQueue(false)
             onPlayAsked: (i) => Backend.playQueue(i)
+        }
+
+        // ---------------------------------------------------------------- Up Next: the next video's picture springs in from the
+        // right, over the one still playing. A click (or Enter) plays it now
+        Item {
+            id: nextUp
+            readonly property bool on: (win.st.autoplayLeft || 0) > 0 && !root.cropping
+            // kept while it slides away: by then the state already speaks of the video after it
+            property string title: ""
+            property string thumb: ""
+            property string kind: ""
+            Connections { target: win; function onStChanged() { if (!nextUp.on) return
+                nextUp.title = win.st.nextTitle || ""; nextUp.thumb = win.st.nextThumb || ""; nextUp.kind = win.st.nextKind || "" } }
+            property real slide: on ? 1 : 0
+            Behavior on slide { enabled: Theme.motion > 0; SpringAnimation { spring: 2.6; damping: 0.2; epsilon: 0.001 } }
+            readonly property int edge: root.pip ? 12 : 28
+            visible: slide > 0.001
+            width: Math.round(root.pip ? win.width * 0.5 : Math.max(260, Math.min(420, win.width * 0.24))); height: Math.round(width * 9 / 16)
+            x: parent.width - (width + edge) * slide
+            y: parent.height - height - (root.hudOn ? bar.height + bar.anchors.margins + 14 : edge)
+            Behavior on y { NumberAnimation { duration: 200 * Theme.motion; easing.type: Easing.OutCubic } }
+            Rectangle { anchors.fill: parent; anchors.margins: -3; anchors.topMargin: 6; anchors.bottomMargin: -10; radius: 20; color: "#59000000" }
+            Item {
+                id: nextFace
+                anchors.fill: parent
+                visible: false; layer.enabled: true
+                Rectangle { anchors.fill: parent; color: Theme.slate }
+                HudIcon { visible: nextArt.status !== Image.Ready; anchors.centerIn: parent; kind: "next"; color: Theme.faint }
+                Image { id: nextArt; anchors.fill: parent; source: nextUp.thumb; asynchronous: true; fillMode: Image.PreserveAspectCrop; sourceSize.width: 840 }
+                Rectangle { anchors.fill: parent; gradient: Gradient {
+                    GradientStop { position: 0.2; color: "#00000000" }
+                    GradientStop { position: 0.55; color: "#A6000000" }
+                    GradientStop { position: 1; color: "#EB000000" } } }
+            }
+            Item { id: nextMask; anchors.fill: parent; visible: false; layer.enabled: true; Rectangle { anchors.fill: parent; radius: 16; color: "black" } }
+            MultiEffect { anchors.fill: parent; source: nextFace; maskEnabled: true; maskSource: nextMask }
+            Rectangle { anchors.fill: parent; radius: 16; color: "transparent"; border.width: 1; border.color: nextArea.containsMouse ? "#B3FFFFFF" : "#40FFFFFF" }
+            Column {
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: root.pip ? 9 : 14 }
+                spacing: 3
+                Text { visible: !root.pip; text: nextUp.kind === "queue" ? "UP NEXT IN THE QUEUE" : "UP NEXT"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: 11 }
+                Text { width: parent.width; text: nextUp.title; color: Theme.text; font.pixelSize: root.pip ? 12 : 17; font.weight: Font.Bold; font.letterSpacing: -0.2; elide: Text.ElideRight
+                    maximumLineCount: root.pip ? 1 : 2; wrapMode: Text.Wrap }
+                Text { visible: !root.pip; text: "Press Enter to play now"; color: Theme.dim; font.pixelSize: 12 }
+            }
+            Canvas {
+                id: ring
+                anchors { right: parent.right; top: parent.top; margins: root.pip ? 6 : 12 }
+                width: 44; height: 44
+                scale: root.pip ? 0.7 : 1; transformOrigin: Item.TopRight
+                property int secs: 0                        // stays on its last second while the card slides away
+                property real frac: secs / (win.st.autoplayOf || 15)
+                Connections { target: win; function onStChanged() { if (nextUp.on) ring.secs = win.st.autoplayLeft } }
+                Behavior on frac { NumberAnimation { duration: 300 * Theme.motion } }
+                onFracChanged: requestPaint()
+                onPaint: {
+                    var c = getContext("2d")
+                    c.reset()
+                    c.fillStyle = "#99000000"; c.beginPath(); c.arc(22, 22, 22, 0, Math.PI * 2); c.fill()
+                    c.lineWidth = 3
+                    c.strokeStyle = Theme.edge; c.beginPath(); c.arc(22, 22, 18, 0, Math.PI * 2); c.stroke()
+                    c.strokeStyle = Theme.green; c.beginPath(); c.arc(22, 22, 18, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac); c.stroke()
+                }
+                Text { anchors.centerIn: parent; text: ring.secs || ""; color: Theme.text; font.pixelSize: 16; font.weight: Font.DemiBold }
+            }
+            MouseArea { id: nextArea; anchors.fill: parent; hoverEnabled: true; enabled: nextUp.on; cursorShape: Qt.PointingHandCursor; onClicked: Player.nextNow() }
         }
 
         // ---------------------------------------------------------------- Audio & Video panel
@@ -1122,42 +1189,6 @@ Window {
                     Text { id: tabKey; anchors.centerIn: parent; text: "TAB"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: 10 } }
             }
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Player.skipIntro() }
-        }
-
-        // ---------------------------------------------------------------- next episode: the picture shrinks into the corner
-        Item {
-            id: nextUp
-            visible: root.shrunk
-            readonly property real sc: Math.pow(2, -1.9 * (win.st.shrink || 0))
-            width: win.width * sc; height: win.height * sc
-            x: win.width - width - win.width * 0.02 * (win.st.shrink || 0)
-            y: win.height - height - win.height * 0.03 * (win.st.shrink || 0)
-            Canvas {
-                id: ring
-                anchors.centerIn: parent
-                width: 84; height: 84
-                property real frac: (win.st.autoplayLeft || 0) / (win.st.autoplayOf || 15)
-                onFracChanged: requestPaint()
-                onPaint: {
-                    var c = getContext("2d")
-                    c.reset()
-                    c.lineWidth = 6
-                    c.strokeStyle = Theme.edge
-                    c.beginPath(); c.arc(42, 42, 36, 0, Math.PI * 2); c.stroke()
-                    c.strokeStyle = Theme.green
-                    c.beginPath(); c.arc(42, 42, 36, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac); c.stroke()
-                }
-                Text { anchors.centerIn: parent; text: win.st.autoplayLeft || ""; color: Theme.text; font.pixelSize: 28; font.weight: Font.DemiBold }
-            }
-            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Player.nextNow() }
-        }
-        Column {
-            visible: root.shrunk
-            spacing: 4
-            anchors { right: nextUp.left; rightMargin: 24; verticalCenter: nextUp.verticalCenter }
-            Text { anchors.right: parent.right; text: win.st.nextKind === "queue" ? "UP NEXT IN THE QUEUE" : "UP NEXT"; color: Theme.faint; font.family: Theme.mono; font.pixelSize: 11 }
-            Text { anchors.right: parent.right; text: win.st.nextTitle || ""; color: Theme.text; font.pixelSize: 22; font.weight: Font.ExtraBold; font.letterSpacing: -0.4; elide: Text.ElideRight; width: Math.min(implicitWidth, win.width * 0.4) }
-            Text { anchors.right: parent.right; text: "Press Enter to play now"; color: Theme.muted; font.pixelSize: 13 }
         }
 
         // ---------------------------------------------------------------- loading: playing, but the picture does not move on

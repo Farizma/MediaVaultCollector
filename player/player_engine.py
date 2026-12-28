@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from PySide6.QtCore import (Property, QEasingCurve, QObject, QRect, QSize, QTimer, QVariantAnimation, Qt, Signal, Slot)
+from PySide6.QtCore import (Property, QObject, QRect, QSize, QTimer, Qt, Signal, Slot)
 from PySide6.QtGui import QColor, QGuiApplication, QPainter, QRasterWindow, QWindow
 
 from utils import foreground, hw_accelerator as hw, scraper
@@ -87,6 +87,7 @@ class Session:
     start: float = 0.0
     next_path: str | None = None
     next_title: str = ""
+    next_thumb: str = ""             # its picture for the Up Next card (an address QML can load)
     next_kind: str = "episode"       # or "queue", "video" (autoplay): how long Up Next shows, and what it says
     intro: tuple[float, float] | None = None
     credits: float | None = None     # the credits start this many seconds before the end
@@ -178,7 +179,7 @@ def keep_awake(on: bool) -> None:
 
 # ------------------------------------------------------------------ playback cores (non-blocking)
 # Both expose: load, ready, state, pos, dur, playing, set_paused, seek, tracks, set_sub, set_audio,
-# chapters, frame, set_night, set_level, set_vf, set_shrink, close.   state(): playing | eof | closed
+# chapters, frame, set_night, set_level, set_vf, close.   state(): playing | eof | closed
 
 class MpvCore:
     name = "mpv"
@@ -381,15 +382,6 @@ class MpvCore:
                 log.debug("vf-command refused; rebuilding the VR filter", exc_info=True)
         self.p.vf = vr_detector.mpv_filter(info, view, yaw, pitch, fov) or (self._vf if self.level == 3 else "")
 
-    def set_shrink(self, s):
-        """0 = full window, 1 = small picture in the bottom-right corner (zoom is log2)."""
-        p = self.p
-        p.video_zoom = -1.9 * s
-        p.video_align_x = s
-        p.video_align_y = s
-        p.video_margin_ratio_right = 0.02 * s
-        p.video_margin_ratio_bottom = 0.03 * s
-
     def close(self):
         try:
             self.p.terminate()
@@ -399,7 +391,7 @@ class MpvCore:
 
 class VlcCore:
     """Low-power core. Night mode re-opens the file at the same position (libvlc cannot toggle
-    filters live). Upscaling levels and the shrinking corner picture are MPV-only."""
+    filters live). Upscaling levels are MPV-only."""
     name = "vlc"
     level = 1
     d3d = False
@@ -546,9 +538,6 @@ class VlcCore:
     def set_vr(self, *a, **kw):
         pass
 
-    def set_shrink(self, s):
-        pass
-
     def close(self):
         for fn in (self.mp.stop, self.mp.release, self.inst.release):
             try:
@@ -609,10 +598,6 @@ class PlayerEngine(QObject):
         self._volume_save.setSingleShot(True)
         self._volume_save.setInterval(500)
         self._volume_save.timeout.connect(self._save_volume)
-        self._shrink = QVariantAnimation(self)
-        self._shrink.setDuration(350)
-        self._shrink.setEasingCurve(QEasingCurve.OutCubic)
-        self._shrink.valueChanged.connect(self._on_shrink)
         self._reset_file_state()
         self._toast = (0, "")
         self._vr = None
@@ -648,8 +633,6 @@ class PlayerEngine(QObject):
         self._last_save = time.monotonic()
         self._acc = 0.0
         self._pos = self._dur = 0.0
-        self._shrink_to = 0.0
-        self._shrunk = 0.0
         self._credits_at = None
         self._in_credits = False
         self._hdr_seen = None
@@ -738,8 +721,6 @@ class PlayerEngine(QObject):
         s = self.resolve(path)
         if s is None:
             return False
-        self._shrink.stop()
-        self.core.set_shrink(0)
         self._reset_file_state()
         self.session = s
         self._vr = vr_detector.detect(s.path)
@@ -866,7 +847,6 @@ class PlayerEngine(QObject):
         counting = self._counting = bool(s.next_path and (credit_count is not None or end_count is not None))
         remaining = min(x for x in (credit_count, end_count) if x is not None) if counting else 0
         self._in_credits = in_credits
-        self._animate_shrink(1.0 if counting else 0.0)
         if state == "eof" and not (self._go_next and s.next_path) and (
                 self._ended or (not s.next_path and self.at_end in ("black", "loop"))):
             if not self._ended:                          # once, as it reaches the end
@@ -899,19 +879,6 @@ class PlayerEngine(QObject):
         if s.next_kind == "episode":
             return COUNTDOWN if dur > 2 * COUNTDOWN else 0
         return min(8, dur / 3)
-
-    def _animate_shrink(self, target):
-        if target != self._shrink_to:
-            self._shrink_to = target
-            self._shrink.stop()
-            self._shrink.setStartValue(float(self._shrunk))
-            self._shrink.setEndValue(float(target))
-            self._shrink.start()
-
-    def _on_shrink(self, value):
-        self._shrunk = float(value)
-        if self.core:
-            self.core.set_shrink(self._shrunk)
 
     def _intro_from_chapters(self):
         """Auto skip: a chapter called Intro / Opening / Recap becomes this folder's skip bookmark, and one
@@ -981,7 +948,7 @@ class PlayerEngine(QObject):
             "creditsActive": bool(self._in_credits and not s.next_path), "hasCredits": bool(s.credits),
             "introActive": intro, "autoplayLeft": countdown, "autoplayOf": self._count_of, "nextTitle": s.next_title,
             "nextKind": s.next_kind,
-            "shrink": self._shrunk, "vr": self._vr is not None and c.name == "mpv", "vrView": self._vr_view,
+            "nextThumb": s.next_thumb, "vr": self._vr is not None and c.name == "mpv", "vrView": self._vr_view,
             "vrLook": self._vr_view == "look" and self._vr is not None and c.name == "mpv",
             "vrLabel": vr_detector.label(self._vr), "vrViews": list(vr_detector.views(self._vr)),
             "vrFormat": vr_detector.code_of(self._vr), "vrFormats": VR_FORMAT_ROWS, "canVr": c.name == "mpv",

@@ -7,6 +7,9 @@ or download `MediaVault_v2.3.1_setup.exe` below.
 - **Up Next no longer shrinks what you are watching.** The video stays full size to its last second, and a card with the next one's
   thumbnail, title and countdown springs in from the right to the bottom corner. Click it or press Enter to play it at once.
 - The controls and the queue stay usable while the card is there; it moves up to make room for them.
+- **The player's buttons are in the order you know from other players:** queue, subtitles and *Audio & Video* first, then snapshot and VR, then
+  Black Out, cast, picture in picture and, in the corner, full screen. All icons are white, so a coloured one means it is on.
+- **Fixed: in a narrow player window the last buttons could run off the edge.** They now fit at any size.
 - An episode shows its own picture there and in the queue, when it has one.
 
 ### 2.3.0

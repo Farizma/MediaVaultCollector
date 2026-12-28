@@ -9,6 +9,7 @@ Rectangle {
     property color iconColor: Theme.text
     property bool active: false
     property bool still: false                // never widens: the icon says it all (the 10 second buttons)
+    property bool room: true                  // false: no room to widen, so the tip says the name
     property int count: 0                     // a number on the corner (videos in the queue)
     property bool toggled: false              // an on/off switch that is on (Black Out): accent tint and ring
     property color onColor: Theme.green
@@ -22,7 +23,7 @@ Rectangle {
     property string tip: ""
     signal clicked()
 
-    readonly property bool open: !still && (area.containsMouse || flashing)
+    readonly property bool open: !still && room && (area.containsMouse || flashing)
     readonly property int pad: 12
     readonly property real restIcon: still ? 38 : 24
     readonly property real openIcon: 18
@@ -83,5 +84,5 @@ Rectangle {
         cursorShape: Qt.PointingHandCursor
         onClicked: root.clicked()
     }
-    Tip { visible: root.tip !== "" && area.containsMouse && !area.pressed; delay: 900; text: root.tip }
+    Tip { visible: root.tip !== "" && area.containsMouse && !area.pressed; delay: 900; text: root.room || root.label === "" ? root.tip : root.label + "  \u00B7  " + root.tip }
 }

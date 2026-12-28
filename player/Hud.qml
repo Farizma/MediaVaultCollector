@@ -262,8 +262,15 @@ Window {
                 Behavior on y { enabled: Theme.motion > 0; SpringAnimation { spring: 4; damping: 0.18; epsilon: 0.2 } } }
             Behavior on opacity { NumberAnimation { duration: (bub.up ? 140 : 140) * Theme.motion } }
         }
+        component BarLine: Item {                 // between groups of buttons, when there is room
+            visible: win.width >= 1040; width: 9; height: 48
+            Rectangle { anchors.centerIn: parent; width: 1; height: 26; color: Theme.lineStrong }
+        }
         Item {
             id: bar
+            // every button always fits: words, numbers and the volume line go first as the window narrows
+            readonly property bool roomy: win.width >= 1300
+            readonly property bool labels: win.width >= 1180          // room for the button under the mouse to widen
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: win.width < 1100 ? 16 : 28 }
             height: barCol.implicitHeight
             visible: root.hudOn || seekBubble.visible
@@ -271,6 +278,8 @@ Window {
 
             ColumnLayout {
                 id: barCol
+                transformOrigin: Item.BottomLeft
+                scale: Math.min(1, bar.width / Math.max(1, implicitWidth))       // a very narrow window: all of it, smaller
                 anchors { left: parent.left; right: parent.right; top: parent.top }
                 spacing: 10
                 Bubble {
@@ -367,10 +376,10 @@ Window {
                             id: transport
                             anchors.centerIn: parent
                             spacing: 6
-                            GlassButton { label: win.width < 1000 ? "" : win.st.paused ? "Play" : "Pause"; glyph: win.st.paused ? "\u25B6" : "\u275A\u275A"; primary: true; width: win.width < 1000 ? 56 : 104; implicitHeight: 48; radius: 14; onClicked: Player.togglePause() }
+                            GlassButton { label: !bar.roomy ? "" : win.st.paused ? "Play" : "Pause"; glyph: win.st.paused ? "\u25B6" : "\u275A\u275A"; primary: true; width: bar.roomy ? 104 : 56; implicitHeight: 48; radius: 14; onClicked: Player.togglePause() }
                             RevealButton { tip: "Back 10 seconds (\u2190)"; iconKind: "back"; still: true; onClicked: Player.seekBy(-10) }
                             RevealButton { tip: "Forward 10 seconds (\u2192)"; iconKind: "forward"; still: true; onClicked: Player.seekBy(10) }
-                            RevealButton { visible: (win.st.nextTitle || "") !== ""; tip: "Shortcut  Shift+N"; iconKind: "next"
+                            RevealButton { room: bar.labels; visible: (win.st.nextTitle || "") !== ""; tip: "Shortcut  Shift+N"; iconKind: "next"
                                 label: win.st.nextKind === "queue" ? "Next in the queue" : win.st.nextKind === "video" ? "Next video" : "Next episode"; onClicked: Player.playNext() }
                         }
                     }
@@ -387,8 +396,8 @@ Window {
                                 }
                                 Slider {
                                     id: barVol
-                                    visible: win.width >= 960     // a narrow window: the buttons need its room (scroll or the arrows still work)
-                                    width: win.width < 1100 ? 90 : 130
+                                    visible: win.width >= 1040    // a narrow window: the buttons need its room (scroll or the arrows still work)
+                                    width: bar.roomy ? 130 : 90
                                     height: 60                    // the whole height of the box, like the playback line
                                     anchors.verticalCenter: parent.verticalCenter
                                     from: 0; to: 100; stepSize: 1
@@ -408,7 +417,7 @@ Window {
                                         Behavior on scale { NumberAnimation { duration: 120 * Theme.motion } }
                                     }
                                 }
-                                Text { visible: win.width >= 960; text: root.vol + "%"; width: 34; color: Theme.text; font.family: Theme.mono; font.pixelSize: 12
+                                Text { visible: bar.roomy; text: root.vol + "%"; width: 34; color: Theme.text; font.family: Theme.mono; font.pixelSize: 12
                                     horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter }
                             }
                     }
@@ -419,29 +428,34 @@ Window {
                             id: tools
                             anchors.centerIn: parent
                             spacing: 6
-                            RevealButton { tip: "3D / VR: what this video is and how to view it"; id: vrBtn; visible: win.st.canVr === true
-                                iconKind: "vr"; label: win.st.vr === true ? "VR \u00B7 " + root.vrFormatLabel(win.st.vrFormat) : "VR"
-                                active: root.popup === "vrfmt"; onClicked: root.togglePopup("vrfmt", vrBtn) }
-                            RevealButton { tip: "AirPlay or Chromecast"; id: castBtn; label: "Cast"; iconKind: "airplay"; active: root.popup === "cast"
-                                onClicked: { root.castList = Backend.devices(); if (root.castList.length === 0) Backend.findDevices(); root.togglePopup("cast", castBtn) } }
-                            RevealButton { tip: (win.st.screens || 1) > 1 ? "Shortcut  B" : "Only one screen is connected"; iconKind: "blackout"; label: "Black Out"
-                                toggled: win.st.blackout === true; opacity: (win.st.screens || 1) > 1 ? 1 : 0.45
-                                onClicked: Player.toggleBlackout() }
-                            RevealButton { tip: "Shortcut  F, double-click or wheel-click the picture"; iconKind: win.st.fullscreen ? "windowed" : "fullscreen"
-                                label: win.st.fullscreen ? "Exit full screen" : "Full screen"; onClicked: Player.toggleFullscreen() }
-                            RevealButton { tip: "Shortcut  P"; id: pipBtn; label: "Picture in picture"; iconKind: "pip"; onClicked: { root.popup = ""; Player.togglePip() } }
-                            RevealButton { tip: "Use this frame as box art or fanart (C)"; id: snapBtn; label: "Snapshot"; iconKind: "snapshot"; iconColor: Theme.blue
-                                active: root.popup === "camera"; onClicked: root.togglePopup("camera", snapBtn) }
-                            RevealButton {          // the Subtitles panel; lit while subtitles are on
+                            // what you watch and how it sounds
+                            RevealButton { room: bar.labels; tip: "What plays next"; label: root.queueOpen ? "Hide the queue" : "Queue"; iconKind: "queue"; active: root.queueOpen; count: Queue.count
+                                onClicked: root.showQueue(!root.queueOpen) }
+                            RevealButton { room: bar.labels;          // the Subtitles panel; lit while subtitles are on
                                 readonly property bool any: win.subs.some(function(t) { return t.id > 0 })
                                 tip: any ? "Which subtitles, timing and size. S turns them on and off" : "This video has no subtitles. Click to find some online"
                                 iconKind: "cc"; label: any ? "Subtitles" : "No subtitles"; opacity: any ? 1 : 0.45
                                 toggled: win.subs.some(function(t) { return t.id > 0 && t.on })
                                 id: ccBtn; active: root.popup === "cc"; onClicked: root.togglePopup("cc", ccBtn) }
-                            RevealButton { tip: "What plays next"; label: root.queueOpen ? "Hide the queue" : "Queue"; iconKind: "queue"; active: root.queueOpen; count: Queue.count
-                                onClicked: root.showQueue(!root.queueOpen) }
-                            RevealButton { tip: "Audio and video tracks, speed, upscaling"; id: panelBtn; label: "Audio & Video"; iconKind: "panel"; iconColor: Theme.green
+                            RevealButton { room: bar.labels; tip: "Audio and video tracks, speed, upscaling"; id: panelBtn; label: "Audio & Video"; iconKind: "panel"
                                 active: root.popup === "panel"; onClicked: root.togglePopup("panel", panelBtn) }
+                            BarLine {}
+                            // what you do with the picture
+                            RevealButton { room: bar.labels; tip: "Use this frame as box art or fanart (C)"; id: snapBtn; label: "Snapshot"; iconKind: "snapshot"
+                                active: root.popup === "camera"; onClicked: root.togglePopup("camera", snapBtn) }
+                            RevealButton { room: bar.labels; tip: "3D / VR: what this video is and how to view it"; id: vrBtn; visible: win.st.canVr === true
+                                iconKind: "vr"; label: win.st.vr === true ? "VR \u00B7 " + root.vrFormatLabel(win.st.vrFormat) : "VR"
+                                active: root.popup === "vrfmt"; onClicked: root.togglePopup("vrfmt", vrBtn) }
+                            BarLine {}
+                            // where it plays; full screen in the corner, as everywhere
+                            RevealButton { room: bar.labels; tip: (win.st.screens || 1) > 1 ? "Shortcut  B" : "Only one screen is connected"; iconKind: "blackout"; label: "Black Out"
+                                toggled: win.st.blackout === true; opacity: (win.st.screens || 1) > 1 ? 1 : 0.45
+                                onClicked: Player.toggleBlackout() }
+                            RevealButton { room: bar.labels; tip: "AirPlay or Chromecast"; id: castBtn; label: "Cast"; iconKind: "airplay"; active: root.popup === "cast"
+                                onClicked: { root.castList = Backend.devices(); if (root.castList.length === 0) Backend.findDevices(); root.togglePopup("cast", castBtn) } }
+                            RevealButton { room: bar.labels; tip: "Shortcut  P"; id: pipBtn; label: "Picture in picture"; iconKind: "pip"; onClicked: { root.popup = ""; Player.togglePip() } }
+                            RevealButton { room: bar.labels; tip: "Shortcut  F, double-click or wheel-click the picture"; iconKind: win.st.fullscreen ? "windowed" : "fullscreen"
+                                label: win.st.fullscreen ? "Exit full screen" : "Full screen"; onClicked: Player.toggleFullscreen() }
                         }
                     }
                 }
